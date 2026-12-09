@@ -6,15 +6,17 @@ export default function Money({
   amount,
   prefix = '',
   abs = false,
+  hero = false,
   className = '',
   title,
   placeholder = '₹••••',
 }) {
-  const { isMasked } = usePrivacy();
+  const { amountsHidden, heroBalanceHidden } = usePrivacy();
+  const hidden = hero ? heroBalanceHidden : amountsHidden;
   const num = Number(value ?? amount ?? 0);
   const formatted = `${prefix}${formatMoney(abs ? Math.abs(num) : num)}`;
 
-  if (isMasked) {
+  if (hidden) {
     return (
       <span
         className={`masked-money ${className}`.trim()}

@@ -10,7 +10,15 @@ import HeaderActions from '../components/HeaderActions.jsx';
 
 export default function ProfilePage() {
   const { user, logout, updateEmailPreferences, updatePayday, updateBudget } = useAuth();
-  const { isMasked, lock, revealWithTap, faceLock, credentialId, revealWithBiometric } = usePrivacy();
+  const {
+    blurAmounts,
+    setBlurAmounts,
+    faceLock,
+    setFaceLock,
+    credentialId,
+    biometricReady,
+    registerBiometric,
+  } = usePrivacy();
 
   const [accounts, setAccounts] = useState([]);
   const [exportMonth, setExportMonth] = useState(() => monthKey());
@@ -115,13 +123,19 @@ export default function ProfilePage() {
     [emailPrefs, updateEmailPreferences]
   );
 
-  const togglePrivacy = async () => {
-    if (!isMasked) {
-      lock();
-    } else if (faceLock && credentialId) {
-      await revealWithBiometric();
+  const togglePrivacy = () => {
+    setBlurAmounts(!blurAmounts);
+  };
+
+  const toggleBiometric = async () => {
+    if (faceLock) {
+      setFaceLock(false);
     } else {
-      await revealWithTap();
+      try {
+        await registerBiometric();
+      } catch {
+        /* ignore cancelled prompt */
+      }
     }
   };
 
@@ -159,13 +173,25 @@ export default function ProfilePage() {
 
             <div className="pref-row" role="button" tabIndex={0} onClick={togglePrivacy}>
               <div className="pref-info">
-                <span className="pref-title">Hide amounts (privacy mode)</span>
-                <span className="pref-desc">Mask balances, transactions, and chart labels</span>
+                <span className="pref-title">Hide all amounts (privacy mode)</span>
+                <span className="pref-desc">Mask balances, transactions, budget, and chart labels</span>
               </div>
-              <div className={`pref-toggle ${isMasked ? 'on' : 'off'}`}>
+              <div className={`pref-toggle ${blurAmounts ? 'on' : 'off'}`}>
                 <div className="toggle-handle" />
               </div>
             </div>
+
+            {biometricReady && (
+              <div className="pref-row" role="button" tabIndex={0} onClick={toggleBiometric}>
+                <div className="pref-info">
+                  <span className="pref-title">Biometric balance lock</span>
+                  <span className="pref-desc">Require Face / Touch ID to unlock net worth card</span>
+                </div>
+                <div className={`pref-toggle ${faceLock && credentialId ? 'on' : 'off'}`}>
+                  <div className="toggle-handle" />
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

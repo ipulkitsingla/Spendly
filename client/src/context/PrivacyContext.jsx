@@ -104,14 +104,16 @@ export function PrivacyProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [blurAmounts, faceLock, credentialId]);
 
-  const isMasked = useMemo(() => {
-    if (faceLock && credentialId) return !unveiled;
-    if (blurAmounts) return !unveiled;
-    return false;
-  }, [faceLock, credentialId, blurAmounts, unveiled]);
+  /** Global privacy mask (explicitly enabled or toggled when no biometric lock) */
+  const amountsHidden = useMemo(() => Boolean(blurAmounts && !unveiled), [blurAmounts, unveiled]);
 
-  const amountsHidden = isMasked;
-  const heroBalanceHidden = isMasked;
+  /** Biometric lock masks the hero balance until verified, without hiding transactions/budget/totals */
+  const heroBalanceHidden = useMemo(
+    () => Boolean((faceLock && credentialId && !unveiled) || amountsHidden),
+    [faceLock, credentialId, unveiled, amountsHidden]
+  );
+
+  const isMasked = amountsHidden;
 
   const revealWithTap = useCallback(() => {
     if (!faceLock || !credentialId) {
@@ -191,11 +193,20 @@ export function PrivacyProvider({ children }) {
 
   const formatPrivacyMoney = useCallback(
     (value, { prefix = '', abs = false, placeholder = '₹••••' } = {}) => {
-      if (isMasked) return placeholder;
+      if (amountsHidden) return placeholder;
       const n = abs ? Math.abs(Number(value) || 0) : Number(value) || 0;
       return `${prefix}${formatMoney(n)}`;
     },
-    [isMasked]
+    [amountsHidden]
+  );
+
+  const formatHeroMoney = useCallback(
+    (value, { prefix = '', abs = false, placeholder = '₹••••' } = {}) => {
+      if (heroBalanceHidden) return placeholder;
+      const n = abs ? Math.abs(Number(value) || 0) : Number(value) || 0;
+      return `${prefix}${formatMoney(n)}`;
+    },
+    [heroBalanceHidden]
   );
 
   const value = useMemo(
@@ -217,6 +228,7 @@ export function PrivacyProvider({ children }) {
       registerBiometric,
       biometricReady,
       formatPrivacyMoney,
+      formatHeroMoney,
     }),
     [
       blurAmounts,
@@ -235,6 +247,7 @@ export function PrivacyProvider({ children }) {
       registerBiometric,
       biometricReady,
       formatPrivacyMoney,
+      formatHeroMoney,
     ]
   );
 
