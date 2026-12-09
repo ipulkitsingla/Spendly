@@ -22,7 +22,7 @@ export function applyTheme(theme) {
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', theme === 'light' ? '#f1f5f9' : '#0a0a0b');
+    meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0b0f19');
   }
 }
 

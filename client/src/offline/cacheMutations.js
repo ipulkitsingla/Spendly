@@ -40,11 +40,31 @@ export function applyAccountsDelta(accounts, tx, mult) {
     const a = byId[String(id)];
     if (a) a.balance = (Number(a.balance) || 0) + mult * delta;
   };
-  if (tx.type === 'income') bump(tx.accountId, Number(tx.amount) || 0);
-  else if (tx.type === 'expense') bump(tx.accountId, -(Number(tx.amount) || 0));
-  else if (tx.type === 'transfer') {
-    bump(tx.fromAccountId, -(Number(tx.amount) || 0));
-    bump(tx.toAccountId, Number(tx.amount) || 0);
+  const amt = Number(tx.amount) || 0;
+  if (tx.type === 'income') bump(tx.accountId, amt);
+  else if (tx.type === 'expense') bump(tx.accountId, -amt);
+  else if (tx.type === 'credit_expense') {
+    const a = byId[String(tx.accountId)];
+    if (a) a.unbilledAmount = (Number(a.unbilledAmount) || 0) + mult * amt;
+  } else if (tx.type === 'credit_payment') {
+    bump(tx.fromAccountId, -amt);
+    const to = byId[String(tx.toAccountId)];
+    if (to) {
+      if (mult === 1) {
+        const billed = Number(to.billedAmount) || 0;
+        if (amt <= billed) {
+          to.billedAmount = billed - amt;
+        } else {
+          to.billedAmount = 0;
+          to.unbilledAmount = (Number(to.unbilledAmount) || 0) - (amt - billed);
+        }
+      } else {
+        to.unbilledAmount = (Number(to.unbilledAmount) || 0) + amt;
+      }
+    }
+  } else if (tx.type === 'transfer') {
+    bump(tx.fromAccountId, -amt);
+    bump(tx.toAccountId, amt);
   } else if (tx.type === 'balance_update') {
     const a = byId[String(tx.accountId)];
     if (!a) return;
@@ -55,8 +75,9 @@ export function applyAccountsDelta(accounts, tx, mult) {
 
 export function buildLocalTransaction(body, clientId, accounts) {
   const dateIso = new Date(body.date || Date.now()).toISOString();
+  const findAcc = (id) => accounts?.find((a) => String(a._id) === String(id));
   if (body.type === 'balance_update') {
-    const acc = accounts?.find((a) => String(a._id) === String(body.accountId));
+    const acc = findAcc(body.accountId);
     const prev = acc ? Number(acc.balance) : 0;
     const nb = Number(body.newBalance);
     return {
@@ -65,6 +86,8 @@ export function buildLocalTransaction(body, clientId, accounts) {
       amount: Number.isNaN(nb - prev) ? 0 : nb - prev,
       category: 'Balance update',
       accountId: body.accountId,
+      accountName: acc?.name,
+      accountType: acc?.type,
       date: dateIso,
       note: typeof body.note === 'string' ? body.note : '',
       balanceAfterTransaction: nb,
@@ -73,14 +96,20 @@ export function buildLocalTransaction(body, clientId, accounts) {
       balanceBeforeUpdate: prev,
     };
   }
-  if (body.type === 'transfer') {
+  if (body.type === 'transfer' || body.type === 'credit_payment') {
+    const from = findAcc(body.fromAccountId);
+    const to = findAcc(body.toAccountId);
     return {
       _id: clientId,
-      type: 'transfer',
+      type: body.type,
       amount: Number(body.amount),
-      category: body.category || 'Transfer',
+      category: body.category || (body.type === 'credit_payment' ? 'Credit Payment' : 'Transfer'),
       fromAccountId: body.fromAccountId,
+      fromAccountName: from?.name,
+      fromAccountType: from?.type,
       toAccountId: body.toAccountId,
+      toAccountName: to?.name,
+      toAccountType: to?.type,
       date: dateIso,
       note: typeof body.note === 'string' ? body.note : '',
       balanceAfterTransaction: 0,
@@ -88,12 +117,15 @@ export function buildLocalTransaction(body, clientId, accounts) {
       pendingSync: true,
     };
   }
+  const acc = findAcc(body.accountId);
   return {
     _id: clientId,
     type: body.type,
     amount: Number(body.amount),
     category: body.category || 'Other',
     accountId: body.accountId,
+    accountName: acc?.name,
+    accountType: acc?.type,
     date: dateIso,
     note: typeof body.note === 'string' ? body.note : '',
     balanceAfterTransaction: 0,
@@ -139,6 +171,17 @@ export async function applyCreateTransactionToCaches(tx, body) {
       if (!list.some((t) => String(t._id) === String(tx._id))) {
         bundle.transactions = [tx, ...list];
       }
+      if (!filterAcc && typeof bundle.closingBalance === 'number') {
+        bundle.closingBalance += netWorthDelta(tx);
+        if (tx.type === 'credit_expense' && typeof bundle.closingCardDues === 'number') {
+          bundle.closingCardDues += Number(tx.amount) || 0;
+        } else if (tx.type === 'credit_payment') {
+          if (typeof bundle.closingCashAndBank === 'number') bundle.closingCashAndBank -= Number(tx.amount) || 0;
+          if (typeof bundle.closingCardDues === 'number') bundle.closingCardDues -= Number(tx.amount) || 0;
+        } else if (typeof bundle.closingCashAndBank === 'number') {
+          bundle.closingCashAndBank += netWorthDelta(tx);
+        }
+      }
     }
     enrichBundle(bundle);
     await cachePut(key, bundle);
@@ -154,7 +197,19 @@ export async function applyCreateTransactionToCaches(tx, body) {
 export async function applyDeleteTransactionToCaches(tx) {
   await forEachBundle(async (key, bundle, monthStr, filterAcc) => {
     applyOpeningForDelete(bundle, tx, monthStr, filterAcc);
+    const hadTx = (bundle.transactions || []).some((t) => String(t._id) === String(tx._id));
     bundle.transactions = (bundle.transactions || []).filter((t) => String(t._id) !== String(tx._id));
+    if (hadTx && !filterAcc && typeof bundle.closingBalance === 'number') {
+      bundle.closingBalance -= netWorthDelta(tx);
+      if (tx.type === 'credit_expense' && typeof bundle.closingCardDues === 'number') {
+        bundle.closingCardDues -= Number(tx.amount) || 0;
+      } else if (tx.type === 'credit_payment') {
+        if (typeof bundle.closingCashAndBank === 'number') bundle.closingCashAndBank += Number(tx.amount) || 0;
+        if (typeof bundle.closingCardDues === 'number') bundle.closingCardDues += Number(tx.amount) || 0;
+      } else if (typeof bundle.closingCashAndBank === 'number') {
+        bundle.closingCashAndBank -= netWorthDelta(tx);
+      }
+    }
     enrichBundle(bundle);
     await cachePut(key, bundle);
   });

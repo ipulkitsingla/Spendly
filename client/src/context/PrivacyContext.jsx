@@ -5,6 +5,7 @@ import {
   getRpId,
   platformBiometricsAvailable,
 } from '../utils/webauthnLocal.js';
+import { formatMoney } from '../utils/format.js';
 
 const STORAGE_BLUR = 'spendly_privacy_blur_amounts';
 const STORAGE_BIOMETRIC = 'spendly_privacy_face_lock';
@@ -31,7 +32,6 @@ export function PrivacyProvider({ children }) {
     }
   });
 
-  /** Session: amounts visible after unlock / tap */
   const [unveiled, setUnveiled] = useState(() => {
     if (loadBool(STORAGE_BIOMETRIC) && localStorage.getItem(STORAGE_CRED_ID)) return false;
     if (loadBool(STORAGE_BLUR)) return false;
@@ -51,8 +51,7 @@ export function PrivacyProvider({ children }) {
     } catch {
       /* ignore */
     }
-    if (v) setUnveiled(false);
-    else setUnveiled(true);
+    setUnveiled(!v);
   }, []);
 
   const setFaceLock = useCallback((v) => {
@@ -69,7 +68,7 @@ export function PrivacyProvider({ children }) {
         /* ignore */
       }
       setCredentialId('');
-      setUnveiled(true);
+      setUnveiled(!loadBool(STORAGE_BLUR));
     } else {
       setUnveiled(false);
     }
@@ -86,37 +85,42 @@ export function PrivacyProvider({ children }) {
   }, []);
 
   const lock = useCallback(() => {
-    if (faceLock && credentialId) setUnveiled(false);
-    if (blurAmounts && !faceLock) setUnveiled(false);
-  }, [blurAmounts, faceLock, credentialId]);
+    if (faceLock && credentialId) {
+      setUnveiled(false);
+    } else {
+      setBlurAmounts(true);
+    }
+  }, [faceLock, credentialId, setBlurAmounts]);
 
   useEffect(() => {
     const onVis = () => {
-      if (document.visibilityState === 'hidden') lock();
+      if (document.visibilityState === 'hidden') {
+        if ((faceLock && credentialId) || blurAmounts) {
+          setUnveiled(false);
+        }
+      }
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
-  }, [lock]);
+  }, [blurAmounts, faceLock, credentialId]);
 
-  /** Global blur (settings / blur-all mode) */
-  const amountsHidden = useMemo(() => {
+  const isMasked = useMemo(() => {
+    if (faceLock && credentialId) return !unveiled;
     if (blurAmounts) return !unveiled;
     return false;
-  }, [blurAmounts, unveiled]);
+  }, [faceLock, credentialId, blurAmounts, unveiled]);
 
-  /** Face lock: only the dashboard hero running balance uses this */
-  const heroBalanceHidden = useMemo(
-    () => !!(faceLock && credentialId && !unveiled),
-    [faceLock, credentialId, unveiled]
-  );
+  const amountsHidden = isMasked;
+  const heroBalanceHidden = isMasked;
 
   const revealWithTap = useCallback(() => {
     if (!faceLock || !credentialId) {
+      setBlurAmounts(false);
       setUnveiled(true);
       return Promise.resolve(true);
     }
     return Promise.resolve(false);
-  }, [faceLock, credentialId]);
+  }, [faceLock, credentialId, setBlurAmounts]);
 
   const revealWithBiometric = useCallback(async () => {
     if (!credentialId) return false;
@@ -185,6 +189,15 @@ export function PrivacyProvider({ children }) {
     return true;
   }, [persistCredentialId]);
 
+  const formatPrivacyMoney = useCallback(
+    (value, { prefix = '', abs = false, placeholder = '₹••••' } = {}) => {
+      if (isMasked) return placeholder;
+      const n = abs ? Math.abs(Number(value) || 0) : Number(value) || 0;
+      return `${prefix}${formatMoney(n)}`;
+    },
+    [isMasked]
+  );
+
   const value = useMemo(
     () => ({
       blurAmounts,
@@ -195,6 +208,7 @@ export function PrivacyProvider({ children }) {
       persistCredentialId,
       amountsHidden,
       heroBalanceHidden,
+      isMasked,
       unveiled,
       setUnveiled,
       lock,
@@ -202,6 +216,7 @@ export function PrivacyProvider({ children }) {
       revealWithBiometric,
       registerBiometric,
       biometricReady,
+      formatPrivacyMoney,
     }),
     [
       blurAmounts,
@@ -212,12 +227,14 @@ export function PrivacyProvider({ children }) {
       persistCredentialId,
       amountsHidden,
       heroBalanceHidden,
+      isMasked,
       unveiled,
       lock,
       revealWithTap,
       revealWithBiometric,
       registerBiometric,
       biometricReady,
+      formatPrivacyMoney,
     ]
   );
 

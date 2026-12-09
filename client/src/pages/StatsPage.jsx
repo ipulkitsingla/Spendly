@@ -1,40 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Bar,
-  BarChart,
+  Area,
+  AreaChart,
   CartesianGrid,
+  Cell,
   Legend,
   Pie,
   PieChart,
-  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
-  Area,
-  AreaChart,
 } from 'recharts';
 import { api } from '../api.js';
+import { usePrivacy } from '../context/PrivacyContext.jsx';
 import {
   endOfMonth,
   endOfYear,
   formatMediumDate,
   startOfMonth,
   startOfYear,
-  subDays,
-  subMonths,
 } from '../utils/dates.js';
-import { formatMoney } from '../utils/format.js';
+import HeaderActions from '../components/HeaderActions.jsx';
 
 const COLORS = [
-  '#6366f1', // Indigo
-  '#22c55e', // Green
-  '#f59e0b', // Amber
-  '#ec4899', // Pink
-  '#3b82f6', // Blue
-  '#a855f7', // Purple
-  '#06b6d4', // Cyan
-  '#f43f5e', // Rose
+  '#4f46e5',
+  '#0ea5e9',
+  '#14b8a6',
+  '#f59e0b',
+  '#ec4899',
+  '#8b5cf6',
+  '#64748b',
+  '#ef4444',
 ];
 
 function rangeForPreset(preset, anchor = new Date()) {
@@ -49,43 +46,20 @@ function rangeForPreset(preset, anchor = new Date()) {
   }
   if (preset === 'weekly') {
     const from = new Date(startOfToday);
-    from.setDate(from.getDate() - 6); // Last 7 days
+    from.setDate(from.getDate() - 6);
     return { from, to: endOfToday, bucket: 'day' };
   }
   if (preset === 'monthly') {
-    const from = startOfMonth(now);
-    const to = endOfMonth(now);
-    return { from, to, bucket: 'day' };
+    return { from: startOfMonth(now), to: endOfMonth(now), bucket: 'day' };
   }
   if (preset === 'yearly') {
-    const from = startOfYear(now);
-    const to = endOfYear(now);
-    return { from, to, bucket: 'month' };
+    return { from: startOfYear(now), to: endOfYear(now), bucket: 'month' };
   }
   return { from: startOfToday, to: endOfToday, bucket: 'day' };
 }
 
-const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="custom-chart-tooltip">
-        <p className="tooltip-label">{label}</p>
-        <div className="tooltip-items">
-          {payload.map((entry, index) => (
-            <div key={index} className="tooltip-item">
-              <span className="dot" style={{ backgroundColor: entry.color }} />
-              <span className="name">{entry.name}:</span>
-              <span className="value">{formatMoney(entry.value)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  return null;
-};
-
 export default function StatsPage() {
+  const { isMasked, formatPrivacyMoney } = usePrivacy();
   const [preset, setPreset] = useState('monthly');
   const [summary, setSummary] = useState(null);
   const [series, setSeries] = useState([]);
@@ -102,11 +76,17 @@ export default function StatsPage() {
       api.statsTimeseries(fromIso, toIso, bucket),
     ]);
     setSummary(sum);
-    setSeries(ts);
+    setSeries(Array.isArray(ts) ? ts : []);
   }, [from, to, bucket]);
 
   useEffect(() => {
     load().catch((e) => setErr(e.message));
+  }, [load]);
+
+  useEffect(() => {
+    const h = () => load().catch(() => {});
+    window.addEventListener('spendly-data-changed', h);
+    return () => window.removeEventListener('spendly-data-changed', h);
   }, [load]);
 
   const pieData = useMemo(() => {
@@ -122,10 +102,29 @@ export default function StatsPage() {
   const daysInRange = Math.max(1, Math.ceil((to - from) / (1000 * 60 * 60 * 24)));
   const dailyAvg = summary ? summary.totalExpense / daysInRange : 0;
 
+  const renderTooltip = ({ active, payload, label }) => {
+    if (!active || !payload?.length) return null;
+    return (
+      <div className="custom-chart-tooltip">
+        {label && <p className="tooltip-label">{label}</p>}
+        <div className="tooltip-items">
+          {payload.map((entry, idx) => (
+            <div key={idx} className="tooltip-item">
+              <span className="dot" style={{ backgroundColor: entry.color || entry.payload?.fill }} />
+              <span className="name">{entry.name}:</span>
+              <span className="value">{formatPrivacyMoney(entry.value)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="stats-container animate-fade-up">
-      <header className="page-header">
-        <h1>Insights</h1>
+    <div className="page-container">
+      <header className="top-bar">
+        <h1 className="page-title">Stats</h1>
+        <HeaderActions />
       </header>
 
       <div className="stats-controls">
@@ -155,33 +154,31 @@ export default function StatsPage() {
 
       <div className="stats-overview-grid">
         <div className="card stat-card">
-          <span className="label">Total Income</span>
-          <strong className="value type-income">{formatMoney(summary?.totalIncome || 0)}</strong>
+          <span className="label">Income</span>
+          <strong className="value type-income">{formatPrivacyMoney(summary?.totalIncome || 0)}</strong>
         </div>
         <div className="card stat-card">
-          <span className="label">Total Expenses</span>
-          <strong className="value type-expense">{formatMoney(summary?.totalExpense || 0)}</strong>
+          <span className="label">Spent</span>
+          <strong className="value type-expense">{formatPrivacyMoney(summary?.totalExpense || 0)}</strong>
         </div>
         <div className="card stat-card">
-          <span className="label">Net Balance</span>
-          <strong className="value">{formatMoney(summary?.net || 0)}</strong>
+          <span className="label">Net flow</span>
+          <strong className="value">{formatPrivacyMoney(summary?.net || 0)}</strong>
         </div>
       </div>
 
       <div className="stats-insights-grid">
         <div className="card insight-card">
-          <div className="insight-icon">🔥</div>
           <div className="insight-body">
-            <span className="label">Top Category</span>
-            <strong className="value">{topCategory ? topCategory.name : 'N/A'}</strong>
-            {topCategory && <span className="sub">{formatMoney(topCategory.value)} spent</span>}
+            <span className="label">Top category</span>
+            <strong className="value">{topCategory ? topCategory.name : 'None'}</strong>
+            {topCategory && <span className="sub">{formatPrivacyMoney(topCategory.value)} spent</span>}
           </div>
         </div>
         <div className="card insight-card">
-          <div className="insight-icon">📅</div>
           <div className="insight-body">
-            <span className="label">Daily Average</span>
-            <strong className="value">{formatMoney(dailyAvg)}</strong>
+            <span className="label">Daily average</span>
+            <strong className="value">{formatPrivacyMoney(dailyAvg)}</strong>
             <span className="sub">Over {daysInRange} days</span>
           </div>
         </div>
@@ -190,36 +187,86 @@ export default function StatsPage() {
       <div className="charts-grid">
         <div className="card chart-card">
           <div className="chart-header">
-            <strong>Category Split</strong>
-            <span className="sub">Top expenses by category</span>
+            <strong>Where your money went</strong>
+            <span className="sub">Spending by category</span>
           </div>
           {pieData.length === 0 ? (
-            <p className="empty">No expense data available.</p>
+            <p className="empty">No expense data in this range.</p>
+          ) : (
+            <>
+              <div className="chart-wrapper">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius="62%"
+                      outerRadius="88%"
+                      paddingAngle={4}
+                      stroke="none"
+                    >
+                      {pieData.map((_, i) => (
+                        <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={renderTooltip} />
+                    <Legend
+                      verticalAlign="bottom"
+                      height={36}
+                      iconType="circle"
+                      formatter={(name, entry) =>
+                        isMasked
+                          ? `${name}`
+                          : `${name} (${formatPrivacyMoney(entry?.payload?.value || 0)})`
+                      }
+                      wrapperStyle={{ fontSize: 11, color: 'var(--muted)' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="card chart-card">
+          <div className="chart-header">
+            <strong>Income vs spending trend</strong>
+            <span className="sub">{preset === 'yearly' ? 'Monthly totals' : 'Daily totals'}</span>
+          </div>
+          {series.length === 0 ? (
+            <p className="empty">No trend data in this range.</p>
           ) : (
             <div className="chart-wrapper">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie 
-                    data={pieData} 
-                    dataKey="value" 
-                    nameKey="name" 
-                    innerRadius="65%"
-                    outerRadius="90%"
-                    paddingAngle={5}
-                    stroke="none"
-                  >
-                    {pieData.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} cornerRadius={4} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend 
-                    verticalAlign="bottom" 
-                    height={36} 
-                    iconType="circle"
-                    wrapperStyle={{ fontSize: 11, color: 'var(--muted)', paddingTop: 20 }}
+                <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="period" tick={{ fontSize: 11, fill: 'var(--muted)' }} />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                    width={54}
+                    tickFormatter={(v) => (isMasked ? '₹••' : `₹${Math.round(v)}`)}
                   />
-                </PieChart>
+                  <Tooltip content={renderTooltip} />
+                  <Area
+                    type="monotone"
+                    dataKey="income"
+                    name="Income"
+                    stroke="#16a34a"
+                    fill="#16a34a"
+                    fillOpacity={0.14}
+                    strokeWidth={2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="expense"
+                    name="Spent"
+                    stroke="#e11d48"
+                    fill="#e11d48"
+                    fillOpacity={0.14}
+                    strokeWidth={2}
+                  />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           )}

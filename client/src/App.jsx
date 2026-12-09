@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { PrivacyProvider } from './context/PrivacyContext.jsx';
+import { QuickAddProvider } from './context/QuickAddContext.jsx';
 import AppLayout from './components/AppLayout.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import CalculatorWidget from './components/CalculatorWidget.jsx';
@@ -29,6 +30,15 @@ function Loading() {
   );
 }
 
+function AuthPageShell({ children }) {
+  return (
+    <>
+      <ThemeToggle />
+      {children}
+    </>
+  );
+}
+
 function Protected({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <Loading />;
@@ -41,28 +51,29 @@ export default function App() {
 
   return (
     <>
-      <ThemeToggle />
       <CalculatorWidget />
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route
             path="/login"
-            element={!loading && user ? <Navigate to="/" replace /> : <Login />}
+            element={!loading && user ? <Navigate to="/" replace /> : <AuthPageShell><Login /></AuthPageShell>}
           />
           <Route
             path="/register"
-            element={!loading && user ? <Navigate to="/" replace /> : <Register />}
+            element={!loading && user ? <Navigate to="/" replace /> : <AuthPageShell><Register /></AuthPageShell>}
           />
           <Route
             path="/forgot-password"
-            element={!loading && user ? <Navigate to="/" replace /> : <ForgotPassword />}
+            element={!loading && user ? <Navigate to="/" replace /> : <AuthPageShell><ForgotPassword /></AuthPageShell>}
           />
           <Route
             path="/"
             element={
               <Protected>
                 <PrivacyProvider>
-                  <AppLayout />
+                  <QuickAddProvider>
+                    <AppLayout />
+                  </QuickAddProvider>
                 </PrivacyProvider>
               </Protected>
             }

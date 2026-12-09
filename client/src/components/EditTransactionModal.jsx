@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api.js';
+import { toLocalDateKey } from '../utils/dates.js';
 
 function Field({ label, children }) {
   return (
@@ -16,7 +17,7 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
   const [newBalance, setNewBalance] = useState(String(tx.balanceAfterTransaction ?? ''));
   const [category, setCategory] = useState(tx.category || 'Other');
   const [note, setNote] = useState(tx.note || '');
-  const [date, setDate] = useState(() => new Date(tx.date).toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => toLocalDateKey(tx.date));
   const [accountId, setAccountId] = useState(tx.accountId || '');
   const [fromId, setFromId] = useState(tx.fromAccountId || '');
   const [toId, setToId] = useState(tx.toAccountId || '');
@@ -31,6 +32,8 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
   }, [tx]);
 
   if (!tx) return null;
+
+  const isDualAccount = tx.type === 'transfer' || tx.type === 'credit_payment';
 
   const submit = async (e) => {
     e.preventDefault();
@@ -47,10 +50,10 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
         await api.patchTransaction(tx._id, {
           newBalance: nb,
           note,
-          date: new Date(date + 'T12:00:00').toISOString(),
+          date: new Date(`${date}T12:00:00`).toISOString(),
           accountId,
         });
-      } else if (tx.type === 'transfer') {
+      } else if (isDualAccount) {
         const num = Number(amount);
         if (Number.isNaN(num) || num < 0) {
           setErr('Invalid amount');
@@ -66,7 +69,7 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
           amount: num,
           category,
           note,
-          date: new Date(date + 'T12:00:00').toISOString(),
+          date: new Date(`${date}T12:00:00`).toISOString(),
           fromAccountId: fromId,
           toAccountId: toId,
         });
@@ -81,10 +84,11 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
           amount: num,
           category,
           note,
-          date: new Date(date + 'T12:00:00').toISOString(),
+          date: new Date(`${date}T12:00:00`).toISOString(),
           accountId,
         });
       }
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       onSaved();
       onClose();
     } catch (ex) {
@@ -100,6 +104,7 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
     setBusy(true);
     try {
       await api.deleteTransaction(tx._id);
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       onSaved();
       onClose();
     } catch (ex) {
@@ -114,15 +119,19 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
       ? 'Edit income'
       : tx.type === 'expense'
         ? 'Edit expense'
-        : tx.type === 'transfer'
-          ? 'Edit transfer'
-          : 'Edit balance update';
+        : tx.type === 'credit_expense'
+          ? 'Edit card expense'
+          : tx.type === 'credit_payment'
+            ? 'Edit card payment'
+            : tx.type === 'transfer'
+              ? 'Edit transfer'
+              : 'Edit balance update';
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={() => !busy && onClose()}>
       <div className="modal" role="dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{title}</h2>
-        {err && <p style={{ color: 'var(--expense)', fontSize: '0.9rem' }}>{err}</p>}
+        {err && <p className="error-text">{err}</p>}
         <form onSubmit={submit}>
           {tx.type === 'balance_update' ? (
             <Field label="Account balance after update (₹)">
@@ -146,7 +155,7 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
             </Field>
           )}
 
-          {tx.type !== 'balance_update' && tx.type !== 'transfer' && (
+          {tx.type !== 'balance_update' && !isDualAccount && (
             <Field label="Category">
               <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
                 {catList.map((c) => (
@@ -158,9 +167,9 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
             </Field>
           )}
 
-          {tx.type === 'transfer' && (
+          {isDualAccount && (
             <>
-              <Field label="Category / label">
+              <Field label="Label">
                 <input className="input" value={category} onChange={(e) => setCategory(e.target.value)} />
               </Field>
               <Field label="From">
@@ -184,20 +193,8 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
             </>
           )}
 
-          {(tx.type === 'income' || tx.type === 'expense') && (
-            <Field label="Account">
-              <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                {accounts.map((a) => (
-                  <option key={a._id} value={a._id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
-          {tx.type === 'balance_update' && (
-            <Field label="Account">
+          {(tx.type === 'income' || tx.type === 'expense' || tx.type === 'credit_expense' || tx.type === 'balance_update') && (
+            <Field label={tx.type === 'credit_expense' ? 'Credit Card' : 'Account'}>
               <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 {accounts.map((a) => (
                   <option key={a._id} value={a._id}>
@@ -212,14 +209,21 @@ export default function EditTransactionModal({ tx, accounts, categories = [], on
             <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <Field label="Note">
-            <input className="input" list={note.trim().length > 0 ? "edit-tx-notes-list" : undefined} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input
+              className="input"
+              list={note.trim().length > 0 ? 'edit-tx-notes-list' : undefined}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
             <datalist id="edit-tx-notes-list">
-              {suggestedNotes.map(n => <option key={n} value={n} />)}
+              {suggestedNotes.map((n) => (
+                <option key={n} value={n} />
+              ))}
             </datalist>
           </Field>
 
           <div className="modal-actions">
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={remove}>
+            <button type="button" className="btn btn-ghost text-danger" disabled={busy} onClick={remove}>
               Delete
             </button>
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>

@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { formatMoney } from '../utils/format.js';
+import { usePrivacy } from '../context/PrivacyContext.jsx';
+import { useQuickAdd } from '../context/QuickAddContext.jsx';
+import { formatOrdinalDay, toLocalDateKey } from '../utils/dates.js';
+import HeaderActions from '../components/HeaderActions.jsx';
 
 export default function AccountsPage() {
   const navigate = useNavigate();
+  const { formatPrivacyMoney } = usePrivacy();
+  const { openQuickAdd } = useQuickAdd();
+
   const [accounts, setAccounts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [newName, setNewName] = useState('');
@@ -18,14 +24,15 @@ export default function AccountsPage() {
   const [adjusting, setAdjusting] = useState(null);
   const [newBalanceStr, setNewBalanceStr] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
-  const [adjustDate, setAdjustDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [adjustDate, setAdjustDate] = useState(() => toLocalDateKey());
   const [adjustBusy, setAdjustBusy] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
     const [accs, cats] = await Promise.all([api.accounts(), api.categories()]);
-    setAccounts(accs);
-    setCategories(cats);
+    setAccounts(Array.isArray(accs) ? accs : []);
+    setCategories(Array.isArray(cats) ? cats : []);
   }, []);
 
   useEffect(() => {
@@ -34,12 +41,36 @@ export default function AccountsPage() {
 
   useEffect(() => {
     const h = () => load().catch((e) => setErr(e.message));
+    window.addEventListener('spendly-data-changed', h);
     window.addEventListener('spendly-sync-done', h);
-    return () => window.removeEventListener('spendly-sync-done', h);
+    return () => {
+      window.removeEventListener('spendly-data-changed', h);
+      window.removeEventListener('spendly-sync-done', h);
+    };
   }, [load]);
 
-  const totalAssets = useMemo(() => accounts.filter(a => a.type !== 'credit').reduce((sum, a) => sum + (Number(a.balance) || 0), 0), [accounts]);
-  const totalLiabilities = useMemo(() => accounts.filter(a => a.type === 'credit').reduce((sum, a) => sum + (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0), 0), [accounts]);
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const close = () => setOpenMenuId(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [openMenuId]);
+
+  const liquidAccounts = useMemo(() => accounts.filter((a) => a.type !== 'credit'), [accounts]);
+  const creditCards = useMemo(() => accounts.filter((a) => a.type === 'credit'), [accounts]);
+
+  const totalAssets = useMemo(
+    () => liquidAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
+    [liquidAccounts]
+  );
+  const totalLiabilities = useMemo(
+    () =>
+      creditCards.reduce(
+        (sum, a) => sum + (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0),
+        0
+      ),
+    [creditCards]
+  );
   const netWorth = totalAssets - totalLiabilities;
 
   const addAccount = async (e) => {
@@ -47,7 +78,7 @@ export default function AccountsPage() {
     if (!newName.trim()) return;
     setErr('');
     try {
-      await api.createAccount({ 
+      await api.createAccount({
         name: newName.trim(),
         type: newAccType,
         creditLimit: newAccType === 'credit' ? Number(newCreditLimit) : undefined,
@@ -57,6 +88,7 @@ export default function AccountsPage() {
       setNewName('');
       setNewAccType('custom');
       setNewCreditLimit('');
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       await load();
     } catch (ex) {
       setErr(ex.message);
@@ -64,10 +96,15 @@ export default function AccountsPage() {
   };
 
   const saveEdit = async (id) => {
+    if (!editName.trim()) {
+      setEditing(null);
+      return;
+    }
     setErr('');
     try {
       await api.updateAccount(id, { name: editName.trim() });
       setEditing(null);
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       await load();
     } catch (ex) {
       setErr(ex.message);
@@ -75,10 +112,13 @@ export default function AccountsPage() {
   };
 
   const remove = async (id) => {
-    if (!window.confirm('Delete this account and all its transactions?')) return;
+    if (!window.confirm('Delete this account? Only accounts with zero balance and no history can be deleted.')) {
+      return;
+    }
     setErr('');
     try {
       await api.deleteAccount(id);
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       await load();
     } catch (ex) {
       setErr(ex.message);
@@ -89,7 +129,7 @@ export default function AccountsPage() {
     setAdjusting(a);
     setNewBalanceStr(String(a.balance));
     setAdjustNote('');
-    setAdjustDate(new Date().toISOString().slice(0, 10));
+    setAdjustDate(toLocalDateKey());
   };
 
   const submitAdjust = async (e) => {
@@ -106,10 +146,11 @@ export default function AccountsPage() {
       await api.updateAccountBalance({
         accountId: adjusting._id,
         newBalance: newBal,
-        date: new Date(adjustDate + 'T12:00:00').toISOString(),
+        date: new Date(`${adjustDate}T12:00:00`).toISOString(),
         note: adjustNote.trim(),
       });
       setAdjusting(null);
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       await load();
     } catch (ex) {
       setErr(ex.message);
@@ -143,171 +184,375 @@ export default function AccountsPage() {
   };
 
   return (
-    <div className="accounts-container animate-fade-in">
-      <header className="page-header">
-        <h1>Accounts</h1>
+    <div className="page-container">
+      <header className="top-bar">
+        <h1 className="page-title">Accounts</h1>
+        <HeaderActions />
       </header>
 
-      <section className="accounts-hero card animate-fade-up">
-        <div className="accounts-hero-glow" />
-        <p className="accounts-hero-label">Net Worth</p>
-        <h2 className="accounts-hero-amount">{formatMoney(netWorth)}</h2>
-        <div className="net-worth-breakdown" style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginTop: '8px' }}>
-          <div>
-            <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>Assets</span>
-            <div style={{ color: 'var(--income)', fontWeight: 'bold' }}>{formatMoney(totalAssets)}</div>
-          </div>
-          <div>
-            <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>Liabilities</span>
-            <div style={{ color: 'var(--expense)', fontWeight: 'bold' }}>{formatMoney(totalLiabilities)}</div>
-          </div>
-        </div>
+      <section className="balance-card balance-card--compact">
+        <span className="balance-card-label">Net worth today</span>
+        <div className="balance-card-amount">{formatPrivacyMoney(netWorth)}</div>
+        <p className="balance-formula-line">
+          Money you have {formatPrivacyMoney(totalAssets)} − Card dues {formatPrivacyMoney(totalLiabilities)}
+        </p>
       </section>
 
-      {err && <p className="error-msg" style={{ margin: '0 16px 16px' }}>{err}</p>}
+      {err && <p className="error-text">{err}</p>}
 
-      <div className="accounts-content">
-        <div className="section-title-row">
-          <h3>My Assets</h3>
-          <button type="button" className="btn-link" onClick={() => document.getElementById('new-acc-form')?.scrollIntoView({ behavior: 'smooth' })}>+ Add New</button>
+      {/* SECTION 1: MONEY YOU HAVE */}
+      <section className="accounts-section">
+        <div className="section-head-row">
+          <div>
+            <h2>Money you have</h2>
+            <p className="section-sub">Available balances across cash and bank accounts</p>
+          </div>
+          <strong className="section-total type-income">{formatPrivacyMoney(totalAssets)}</strong>
         </div>
 
-        <div className="accounts-grid">
-          {accounts.map((a) => {
-            const isCredit = a.type === 'credit';
-            const used = (a.billedAmount || 0) + (a.unbilledAmount || 0);
-            const limit = a.creditLimit || 0;
-            const available = limit - used;
-            const progress = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+        {liquidAccounts.length === 0 ? (
+          <div className="card empty-inline">No cash or bank accounts yet.</div>
+        ) : (
+          <div className="accounts-stack">
+            {liquidAccounts.map((a) => (
+              <div key={a._id} className="card account-card">
+                <div className="account-card-top">
+                  <div className="account-card-meta">
+                    {editing === a._id ? (
+                      <input
+                        autoFocus
+                        className="input input-sm"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onBlur={() => saveEdit(a._id)}
+                        onKeyDown={(e) => e.key === 'Enter' && saveEdit(a._id)}
+                      />
+                    ) : (
+                      <h3 className="account-card-name">{a.name}</h3>
+                    )}
+                    <span className="account-type-pill">{a.type}</span>
+                  </div>
 
-            return (
-            <div key={a._id} className="card account-detail-card animate-fade-up">
-              <div className="acc-detail-head">
-                <div className="acc-type-icon">{isCredit ? '💳' : '🏦'}</div>
-                <div className="acc-info-main">
-                  {editing === a._id ? (
-                    <input
-                      autoFocus
-                      className="input input-sm"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      onBlur={() => saveEdit(a._id)}
-                      onKeyDown={(e) => e.key === 'Enter' && saveEdit(a._id)}
-                    />
-                  ) : (
-                    <h4 className="acc-name-label" onClick={() => { setEditing(a._id); setEditName(a.name); }}>{a.name}</h4>
+                  <div className="account-card-balance">
+                    <span className="account-bal-caption">Available balance</span>
+                    <strong className="account-bal-num">{formatPrivacyMoney(a.balance)}</strong>
+                  </div>
+                </div>
+
+                <div className="account-card-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => navigate(`/?accountId=${a._id}`)}
+                  >
+                    Transactions
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => openAdjust(a)}
+                  >
+                    Adjust balance
+                  </button>
+                  <div className="account-more-wrap" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      aria-label={`More actions for ${a.name}`}
+                      onClick={() => setOpenMenuId((cur) => (cur === a._id ? null : a._id))}
+                    >
+                      ⋯
+                    </button>
+                    {openMenuId === a._id && (
+                      <div className="ledger-menu-popover">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setEditing(a._id);
+                            setEditName(a.name);
+                          }}
+                        >
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            remove(a._id);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 2: CREDIT CARDS */}
+      <section className="accounts-section">
+        <div className="section-head-row">
+          <div>
+            <h2>Credit cards</h2>
+            <p className="section-sub">Billed statements, unbilled spending, and due dates</p>
+          </div>
+          <strong className="section-total type-expense">{formatPrivacyMoney(totalLiabilities)}</strong>
+        </div>
+
+        {creditCards.length === 0 ? (
+          <div className="card empty-inline">
+            No credit cards added. Add one below to track billed &amp; unbilled dues.
+          </div>
+        ) : (
+          <div className="accounts-stack">
+            {creditCards.map((a) => {
+              const billed = Number(a.billedAmount) || 0;
+              const unbilled = Number(a.unbilledAmount) || 0;
+              const used = billed + unbilled;
+              const limit = Number(a.creditLimit) || 0;
+              const progress = limit > 0 ? Math.min(100, Math.max(0, (used / limit) * 100)) : 0;
+
+              return (
+                <div key={a._id} className="card account-card credit-card-item">
+                  <div className="account-card-top">
+                    <div className="account-card-meta">
+                      {editing === a._id ? (
+                        <input
+                          autoFocus
+                          className="input input-sm"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onBlur={() => saveEdit(a._id)}
+                          onKeyDown={(e) => e.key === 'Enter' && saveEdit(a._id)}
+                        />
+                      ) : (
+                        <h3 className="account-card-name">{a.name}</h3>
+                      )}
+                      <span className="credit-due-badge">
+                        Due {formatOrdinalDay(a.dueDate)} of month
+                      </span>
+                    </div>
+
+                    <div className="account-card-balance">
+                      <span className="account-bal-caption">Total dues</span>
+                      <strong className={`account-bal-num ${used > 0 ? 'type-expense' : ''}`}>
+                        {formatPrivacyMoney(used)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="credit-stats-grid">
+                    <div className="credit-stat-box">
+                      <span>Billed</span>
+                      <strong>{formatPrivacyMoney(billed)}</strong>
+                    </div>
+                    <div className="credit-stat-box">
+                      <span>Unbilled</span>
+                      <strong>{formatPrivacyMoney(unbilled)}</strong>
+                    </div>
+                    <div className="credit-stat-box">
+                      <span>Credit limit</span>
+                      <strong>{limit > 0 ? formatPrivacyMoney(limit) : 'Not set'}</strong>
+                    </div>
+                  </div>
+
+                  {limit > 0 && (
+                    <div className="budget-track" style={{ marginTop: 10 }}>
+                      <div
+                        className={`budget-fill ${progress > 80 ? 'over' : ''}`}
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
                   )}
-                  <span className="acc-type-tag">{a.type}</span>
+
+                  <div className="account-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-xs"
+                      onClick={() =>
+                        openQuickAdd({
+                          mode: 'transfer',
+                          toAccountId: String(a._id),
+                          defaultAmount: billed > 0 ? billed : used > 0 ? used : '',
+                        })
+                      }
+                    >
+                      Record payment
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => navigate(`/?accountId=${a._id}`)}
+                    >
+                      Transactions
+                    </button>
+                    <div className="account-more-wrap" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`More actions for ${a.name}`}
+                        onClick={() => setOpenMenuId((cur) => (cur === a._id ? null : a._id))}
+                      >
+                        ⋯
+                      </button>
+                      {openMenuId === a._id && (
+                        <div className="ledger-menu-popover">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setEditing(a._id);
+                              setEditName(a.name);
+                            }}
+                          >
+                            Rename
+                          </button>
+                          <button
+                            type="button"
+                            className="danger"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              remove(a._id);
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div className="acc-balance-val" style={{ color: isCredit ? 'var(--expense)' : 'inherit' }}>
-                  {isCredit ? formatMoney(used) : formatMoney(a.balance)}
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* ADD ACCOUNT & CUSTOM CATEGORIES */}
+      <div className="accounts-forms-grid">
+        <form id="new-acc-form" onSubmit={addAccount} className="card form-card">
+          <h3>New account</h3>
+          <div className="field">
+            <label className="label">Type</label>
+            <select className="input" value={newAccType} onChange={(e) => setNewAccType(e.target.value)}>
+              <option value="custom">Cash / Bank account</option>
+              <option value="credit">Credit card</option>
+            </select>
+          </div>
+          <div className="field">
+            <label className="label">Account name</label>
+            <input
+              className="input"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. HDFC Bank"
+              required
+            />
+          </div>
+          {newAccType === 'credit' && (
+            <>
+              <div className="field">
+                <label className="label">Credit limit (₹)</label>
+                <input
+                  className="input"
+                  type="number"
+                  value={newCreditLimit}
+                  onChange={(e) => setNewCreditLimit(e.target.value)}
+                  placeholder="e.g. 50000"
+                  required
+                />
+              </div>
+              <div className="two-col-fields">
+                <div className="field">
+                  <label className="label">Billing day</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={newBillingDate}
+                    onChange={(e) => setNewBillingDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label className="label">Due day</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={newDueDate}
+                    onChange={(e) => setNewDueDate(e.target.value)}
+                    required
+                  />
                 </div>
               </div>
-              
-              {isCredit && (
-                <div style={{ marginTop: '12px', fontSize: '0.9rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    <span style={{ opacity: 0.8 }}>Available: <strong style={{ color: 'var(--income)' }}>{formatMoney(available)}</strong></span>
-                    <span style={{ opacity: 0.8 }}>Limit: {formatMoney(limit)}</span>
-                  </div>
-                  <div className="budget-progress-track">
-                    <div className={`budget-progress-fill ${progress > 80 ? 'over' : ''}`} style={{ width: `${progress}%` }} />
-                  </div>
-                  <div style={{ display: 'flex', gap: '12px', marginTop: '8px', fontSize: '0.8rem', opacity: 0.8 }}>
-                    <div>Billed: <strong style={{ color: 'var(--text)' }}>{formatMoney(a.billedAmount)}</strong></div>
-                    <div>Unbilled: <strong style={{ color: 'var(--text)' }}>{formatMoney(a.unbilledAmount)}</strong></div>
-                  </div>
-                </div>
-              )}
+            </>
+          )}
+          <button type="submit" className="btn btn-primary btn-block">
+            Create account
+          </button>
+        </form>
 
-              <div className="acc-actions-row">
-                <button type="button" className="btn btn-ghost btn-xs text-primary" onClick={() => navigate(`/?accountId=${a._id}`)}>Transactions</button>
-                {!isCredit && <button type="button" className="btn btn-ghost btn-xs" onClick={() => openAdjust(a)}>Adjust Balance</button>}
-                <div className="acc-more-actions">
-                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setEditing(a._id); setEditName(a.name); }}>Rename</button>
-                  <button type="button" className="btn btn-ghost btn-xs text-danger" onClick={() => remove(a._id)}>Delete</button>
-                </div>
-              </div>
-            </div>
-            );
-          })}
-        </div>
+        <form onSubmit={addCategory} className="card form-card">
+          <h3>Custom categories</h3>
+          <div className="field">
+            <label className="label">New category</label>
+            <input
+              className="input"
+              value={newCat}
+              onChange={(e) => setNewCat(e.target.value)}
+              placeholder="e.g. Subscriptions"
+            />
+          </div>
+          <button type="submit" className="btn btn-primary btn-block">
+            Add category
+          </button>
 
-        <div className="accounts-forms-row">
-          <form id="new-acc-form" onSubmit={addAccount} className="card form-card animate-fade-up">
-            <div className="card-header-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <h4>New Account</h4>
-            </div>
-            <div className="form-group">
-              <label className="label">Account Type</label>
-              <select className="input" value={newAccType} onChange={(e) => setNewAccType(e.target.value)}>
-                <option value="custom">Standard Bank/Cash</option>
-                <option value="credit">Credit Card</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="label">Account Name</label>
-              <input className="input" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. HDFC Bank" />
-            </div>
-            {newAccType === 'credit' && (
-              <>
-                <div className="form-group">
-                  <label className="label">Credit Limit</label>
-                  <input className="input" type="number" value={newCreditLimit} onChange={(e) => setNewCreditLimit(e.target.value)} placeholder="e.g. 50000" required />
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <div className="form-group" style={{ flex: 1 }}>
-                    <label className="label">Billing Date</label>
-                    <input className="input" type="number" min="1" max="31" value={newBillingDate} onChange={(e) => setNewBillingDate(e.target.value)} required />
-                  </div>
-                  <div className="form-group" style={{ flex: 1 }}>
-                    <label className="label">Due Date</label>
-                    <input className="input" type="number" min="1" max="31" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} required />
-                  </div>
-                </div>
-              </>
-            )}
-            <button type="submit" className="btn btn-primary btn-sm btn-block">Create Account</button>
-          </form>
-
-          <form onSubmit={addCategory} className="card form-card animate-fade-up">
-            <div className="card-header-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-              <h4>Custom Category</h4>
-            </div>
-            <div className="form-group">
-              <input className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="e.g. Amazon Prime" />
-            </div>
-            <button type="submit" className="btn btn-primary btn-sm btn-block">Add Category</button>
-            <div style={{ marginTop: '16px' }}>
-              <label className="label">Your Custom Categories</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-                {categories.filter(c => c.isCustom).map(c => (
-                  <span key={c.name} className="acc-type-tag" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {categories.some((c) => c.isCustom) && (
+            <div className="custom-cat-tags">
+              {categories
+                .filter((c) => c.isCustom)
+                .map((c) => (
+                  <span key={c.name} className="custom-cat-tag">
                     {c.name}
-                    <button type="button" onClick={() => removeCategory(c.name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--expense)' }}>×</button>
+                    <button
+                      type="button"
+                      aria-label={`Delete category ${c.name}`}
+                      onClick={() => removeCategory(c.name)}
+                    >
+                      ×
+                    </button>
                   </span>
                 ))}
-              </div>
             </div>
-          </form>
-        </div>
+          )}
+        </form>
       </div>
 
+      {/* BALANCE RECONCILIATION MODAL */}
       {adjusting && (
-        <div className="modal-backdrop" onClick={() => !adjustBusy && setAdjusting(null)}>
-          <div className="modal animate-pop-in" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" role="presentation" onClick={() => !adjustBusy && setAdjusting(null)}>
+          <div className="modal" role="dialog" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3 className="modal-title">Balance Correction</h3>
-              <button type="button" className="btn-close" onClick={() => setAdjusting(null)}>×</button>
+              <h2 style={{ margin: 0 }}>Adjust balance</h2>
+              <button type="button" className="btn-close" onClick={() => setAdjusting(null)}>
+                ×
+              </button>
             </div>
-            
-            <p className="modal-subtitle">Update balance for <strong>{adjusting.name}</strong>. This creates a reconciliation entry.</p>
-
+            <p className="modal-sub-note">
+              Reconcile <strong>{adjusting.name}</strong> (currently {formatPrivacyMoney(adjusting.balance)}).
+            </p>
             <form onSubmit={submitAdjust}>
-              <div className="form-group">
-                <label className="label">Current Balance: {formatMoney(adjusting.balance)}</label>
+              <div className="field">
+                <label className="label">Actual balance (₹)</label>
                 <input
                   autoFocus
                   className="input"
@@ -318,11 +563,16 @@ export default function AccountsPage() {
                   required
                 />
               </div>
-              <div className="form-group">
-                <label className="label">As of Date</label>
-                <input className="input" type="date" value={adjustDate} onChange={(e) => setAdjustDate(e.target.value)} />
+              <div className="field">
+                <label className="label">As of date</label>
+                <input
+                  className="input"
+                  type="date"
+                  value={adjustDate}
+                  onChange={(e) => setAdjustDate(e.target.value)}
+                />
               </div>
-              <div className="form-group">
+              <div className="field">
                 <label className="label">Note</label>
                 <input
                   className="input"
@@ -332,9 +582,11 @@ export default function AccountsPage() {
                 />
               </div>
               <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" disabled={adjustBusy} onClick={() => setAdjusting(null)}>Cancel</button>
+                <button type="button" className="btn btn-ghost" disabled={adjustBusy} onClick={() => setAdjusting(null)}>
+                  Cancel
+                </button>
                 <button type="submit" className="btn btn-primary" disabled={adjustBusy}>
-                  {adjustBusy ? 'Syncing...' : 'Update Balance'}
+                  {adjustBusy ? 'Saving…' : 'Update balance'}
                 </button>
               </div>
             </form>

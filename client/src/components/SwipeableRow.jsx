@@ -76,7 +76,7 @@ export default function SwipeableRow({ children, onEdit, onDelete }) {
   const revealed = offset < -14;
 
   return (
-    <div className={`swipe-row-wrap glass-bleed${revealed ? ' swipe-row-wrap--open' : ''}`}>
+    <div className={`swipe-row-wrap${revealed ? ' swipe-row-wrap--open' : ''}`}>
       <div className="swipe-row-actions">
         <button type="button" className="swipe-act swipe-act-edit" onClick={() => { close(); onEdit?.(); }}>
           Edit
@@ -93,7 +93,7 @@ export default function SwipeableRow({ children, onEdit, onDelete }) {
         </button>
       </div>
       <div
-        className={`swipe-row-panel glass${dragging ? ' swipe-row-panel--drag' : ''}`}
+        className={`swipe-row-panel${dragging ? ' swipe-row-panel--drag' : ''}`}
         style={{ transform: `translate3d(${offset}px,0,0)` }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}

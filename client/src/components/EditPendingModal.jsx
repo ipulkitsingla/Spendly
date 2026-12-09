@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api.js';
+import { toLocalDateKey } from '../utils/dates.js';
 
 function Field({ label, children }) {
   return (
@@ -15,7 +16,7 @@ export default function EditPendingModal({ item, categories = [], onClose, onSav
   const [personName, setPersonName] = useState(item.personName || '');
   const [amount, setAmount] = useState(String(item.amount ?? ''));
   const [category, setCategory] = useState(item.category || 'Debt');
-  const [date, setDate] = useState(() => new Date(item.date).toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => toLocalDateKey(item.date));
   const [note, setNote] = useState(item.note || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -47,9 +48,10 @@ export default function EditPendingModal({ item, categories = [], onClose, onSav
         personName: personName.trim(),
         amount: num,
         category: category || 'Debt',
-        date: new Date(date + 'T12:00:00').toISOString(),
+        date: new Date(`${date}T12:00:00`).toISOString(),
         note,
       });
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       onSaved();
       onClose();
     } catch (ex) {
@@ -65,6 +67,7 @@ export default function EditPendingModal({ item, categories = [], onClose, onSav
     setBusy(true);
     try {
       await api.deletePending(item._id);
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
       onSaved();
       onClose();
     } catch (ex) {
@@ -78,7 +81,7 @@ export default function EditPendingModal({ item, categories = [], onClose, onSav
     <div className="modal-backdrop" role="presentation" onClick={() => !busy && onClose()}>
       <div className="modal" role="dialog" onClick={(e) => e.stopPropagation()}>
         <h2>Edit pending debt</h2>
-        {err && <p style={{ color: 'var(--expense)', fontSize: '0.9rem' }}>{err}</p>}
+        {err && <p className="error-text">{err}</p>}
         <form onSubmit={submit}>
           <Field label="Person">
             <input className="input" value={personName} onChange={(e) => setPersonName(e.target.value)} required />
@@ -99,13 +102,20 @@ export default function EditPendingModal({ item, categories = [], onClose, onSav
             <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <Field label="Note">
-            <input className="input" list={note.trim().length > 0 ? "edit-pending-notes" : undefined} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input
+              className="input"
+              list={note.trim().length > 0 ? 'edit-pending-notes' : undefined}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
             <datalist id="edit-pending-notes">
-              {suggestedNotes.map(n => <option key={n} value={n} />)}
+              {suggestedNotes.map((n) => (
+                <option key={n} value={n} />
+              ))}
             </datalist>
           </Field>
           <div className="modal-actions">
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={remove}>
+            <button type="button" className="btn btn-ghost text-danger" disabled={busy} onClick={remove}>
               Delete
             </button>
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>

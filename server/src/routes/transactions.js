@@ -6,6 +6,8 @@ import { authRequired } from '../middleware/auth.js';
 import { parseMonth } from '../utils/monthRange.js';
 import {
   netWorthDelta,
+  cashAndBankDelta,
+  cardDuesDelta,
   accountDelta,
   primaryAccountIdForRow,
   applyTxToRunners,
@@ -124,10 +126,28 @@ router.get('/', async (req, res) => {
       runningBalanceAccountId: primaryAccountIdForRow(tx),
     }));
 
+    const curCashAndBank = accounts
+      .filter((a) => a.type !== 'credit')
+      .reduce((s, a) => s + (Number(a.balance) || 0), 0);
+    const curCardDues = accounts
+      .filter((a) => a.type === 'credit')
+      .reduce((s, a) => s + (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0), 0);
+    const afterMonthTxs = futureTxs.filter((tx) => new Date(tx.date) >= end);
+    const closingCashAndBank =
+      curCashAndBank - afterMonthTxs.reduce((s, tx) => s + cashAndBankDelta(tx, accountMap), 0);
+    const closingCardDues =
+      curCardDues - afterMonthTxs.reduce((s, tx) => s + cardDuesDelta(tx, accountMap), 0);
+    const closingBalance = accountId
+      ? running
+      : closingCashAndBank - closingCardDues;
+
     res.json({
       month: month,
       accountId: accountId || null,
       openingBalance: opening,
+      closingBalance,
+      closingCashAndBank,
+      closingCardDues,
       transactions: enriched,
     });
   } catch (err) {

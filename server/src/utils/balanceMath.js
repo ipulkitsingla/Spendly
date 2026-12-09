@@ -7,6 +7,48 @@ export function netWorthDelta(tx) {
   return 0;
 }
 
+/** Non-credit (cash & bank) balance delta from a single transaction */
+export function cashAndBankDelta(tx, accountMap = {}) {
+  const isCredit = (id) => (id ? accountMap[id.toString()]?.type === 'credit' : false);
+  if (tx.type === 'income') return isCredit(tx.accountId) ? 0 : tx.amount;
+  if (tx.type === 'expense') return isCredit(tx.accountId) ? 0 : -tx.amount;
+  if (tx.type === 'balance_update') return isCredit(tx.accountId) ? 0 : tx.amount;
+  if (tx.type === 'credit_payment') {
+    let delta = 0;
+    if (!isCredit(tx.fromAccountId)) delta -= tx.amount;
+    if (!isCredit(tx.toAccountId)) delta += tx.amount;
+    return delta;
+  }
+  if (tx.type === 'transfer') {
+    let delta = 0;
+    if (!isCredit(tx.fromAccountId)) delta -= tx.amount;
+    if (!isCredit(tx.toAccountId)) delta += tx.amount;
+    return delta;
+  }
+  return 0;
+}
+
+/** Credit card dues delta from a single transaction (positive = more owed) */
+export function cardDuesDelta(tx, accountMap = {}) {
+  const isCredit = (id) => (id ? accountMap[id.toString()]?.type === 'credit' : false);
+  if (tx.type === 'credit_expense') return tx.amount;
+  if (tx.type === 'credit_payment') {
+    let delta = 0;
+    if (isCredit(tx.fromAccountId)) delta += tx.amount;
+    if (isCredit(tx.toAccountId)) delta -= tx.amount;
+    return delta;
+  }
+  if (tx.type === 'income' && isCredit(tx.accountId)) return -tx.amount;
+  if (tx.type === 'expense' && isCredit(tx.accountId)) return tx.amount;
+  if (tx.type === 'transfer') {
+    let delta = 0;
+    if (isCredit(tx.fromAccountId)) delta += tx.amount;
+    if (isCredit(tx.toAccountId)) delta -= tx.amount;
+    return delta;
+  }
+  return 0;
+}
+
 /** Balance delta for a specific account. For credit, this is delta in usedAmount */
 export function accountDelta(tx, accountIdStr) {
   const id = accountIdStr;

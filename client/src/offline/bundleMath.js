@@ -3,6 +3,7 @@ import { parseMonth } from '../utils/monthRange.js';
 export function netWorthDelta(tx) {
   if (tx.type === 'income') return Number(tx.amount) || 0;
   if (tx.type === 'expense') return -(Number(tx.amount) || 0);
+  if (tx.type === 'credit_expense') return -(Number(tx.amount) || 0);
   if (tx.type === 'balance_update') return Number(tx.amount) || 0;
   return 0;
 }
@@ -11,16 +12,23 @@ export function accountDelta(tx, accountIdStr) {
   const id = accountIdStr;
   if (tx.type === 'income' && String(tx.accountId) === id) return Number(tx.amount) || 0;
   if (tx.type === 'expense' && String(tx.accountId) === id) return -(Number(tx.amount) || 0);
+  if (tx.type === 'credit_expense' && String(tx.accountId) === id) return Number(tx.amount) || 0;
   if (tx.type === 'transfer') {
     if (String(tx.fromAccountId) === id) return -(Number(tx.amount) || 0);
     if (String(tx.toAccountId) === id) return Number(tx.amount) || 0;
+  }
+  if (tx.type === 'credit_payment') {
+    if (String(tx.fromAccountId) === id) return -(Number(tx.amount) || 0);
+    if (String(tx.toAccountId) === id) return -(Number(tx.amount) || 0);
   }
   if (tx.type === 'balance_update' && String(tx.accountId) === id) return Number(tx.amount) || 0;
   return 0;
 }
 
 export function primaryAccountIdForRow(tx) {
-  if (tx.type === 'transfer') return tx.fromAccountId ? String(tx.fromAccountId) : null;
+  if (tx.type === 'transfer' || tx.type === 'credit_payment') {
+    return tx.fromAccountId ? String(tx.fromAccountId) : null;
+  }
   return tx.accountId ? String(tx.accountId) : null;
 }
 

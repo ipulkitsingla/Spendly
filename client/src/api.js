@@ -323,6 +323,26 @@ export const api = {
     await refreshAccountsFromServer();
     return data;
   },
+  settlePersonPending: async ({ personName, accountId, amount, mode }) => {
+    if (!browserOnline()) {
+      throw new Error('Connect to the internet to record a repayment.');
+    }
+    const data = await rawRequest('/api/pending/settle-group', {
+      method: 'POST',
+      body: JSON.stringify({ personName, accountId, amount: amount != null ? Number(amount) : undefined, mode }),
+    });
+    const list = await cacheGet('pending:list');
+    if (Array.isArray(list) && Array.isArray(data?.updatedItems)) {
+      const updatedMap = new Map(data.updatedItems.map((u) => [String(u._id), u]));
+      await cachePut(
+        'pending:list',
+        list.map((p) => updatedMap.get(String(p._id)) || p)
+      );
+    }
+    if (data?.transaction?.date) await invalidateBundlesForMonth(monthStrFromTxDate(data.transaction.date));
+    await refreshAccountsFromServer();
+    return data;
+  },
   patchPending: async (id, body) => {
     if (browserOnline()) {
       try {
