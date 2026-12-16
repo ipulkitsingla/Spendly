@@ -1,3 +1,4 @@
+import ShortcutLauncher from './ShortcutLauncher.jsx';
 import KeyboardTools from './KeyboardTools.jsx';
 import { CalendarDays, PanelLeftClose, PanelLeftOpen, Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import useDialogKeyboard from './useDialogKeyboard.js';
@@ -180,6 +181,7 @@ export default function AppLayout() {
         </footer>
       </aside>
 
+      <ShortcutLauncher/>
       {/* Main Content */}
       <div className="main-panel">
         {showSyncBanner && (

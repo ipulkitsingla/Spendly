@@ -1,11 +1,14 @@
+import { safeReturn } from '../utils/shortcuts.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = safeReturn(new URLSearchParams(location.search).get('returnTo'));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,7 +21,7 @@ export default function Register() {
     setBusy(true);
     try {
       await register(name, email, password);
-      navigate('/', { replace: true });
+      navigate(destination, { replace: true });
     } catch (ex) {
       setErr(ex.message);
     } finally {
@@ -86,7 +89,8 @@ export default function Register() {
           {busy ? 'Creating…' : 'Create account'}
         </button>
         <p style={{ textAlign: 'center', marginTop: 16, color: 'var(--muted)', fontSize: '0.9rem' }}>
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account?{' '}
+          <Link to={'/login?returnTo=' + encodeURIComponent(destination)}>Sign in</Link>
         </p>
       </form>
     </div>

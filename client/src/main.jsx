@@ -13,8 +13,11 @@ import './styles/shell.css';
 import './styles/overview.css';
 import './styles/pages.css';
 import './styles/v3.css';
+import './styles/mobile.css';
+import {captureInstallPrompt} from './utils/shortcuts.js';
 
 initTheme();
+window.addEventListener('beforeinstallprompt', captureInstallPrompt);
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', () => {

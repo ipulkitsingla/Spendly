@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import './CalculatorWidget.css';
 
 export default function CalculatorWidget() {
@@ -28,16 +28,27 @@ export default function CalculatorWidget() {
     };
   }, []);
 
-  useEffect(() => {
-    const handleResize = () => {
-      setPosition((prev) => ({
-        x: Math.max(8, Math.min(prev.x, window.innerWidth - 268)),
-        y: Math.max(8, Math.min(prev.y, window.innerHeight - 320)),
-      }));
+  const widget = useRef(null);
+  function keepInView({ x, y }) {
+    const box = widget.current;
+    if (!box) return { x, y };
+    return {
+      x: Math.max(8, Math.min(x, document.documentElement.clientWidth - box.offsetWidth - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - box.offsetHeight - 8)),
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const resize = () => setPosition(keepInView);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(widget.current);
+    window.addEventListener('resize', resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+    };
+  }, [isOpen]);
 
   const handlePointerDown = (e) => {
     setIsDragging(true);
@@ -50,9 +61,9 @@ export default function CalculatorWidget() {
 
   const handlePointerMove = (e) => {
     if (!isDragging) return;
-    const newX = Math.max(8, Math.min(e.clientX - dragOffset.current.x, window.innerWidth - 268));
-    const newY = Math.max(8, Math.min(e.clientY - dragOffset.current.y, window.innerHeight - 320));
-    setPosition({ x: newX, y: newY });
+    setPosition(
+      keepInView({ x: e.clientX - dragOffset.current.x, y: e.clientY - dragOffset.current.y }),
+    );
   };
 
   const handlePointerUp = (e) => {
@@ -114,6 +125,7 @@ export default function CalculatorWidget() {
 
   return (
     <div
+      ref={widget}
       className="calc-widget"
       style={{
         transform: `translate(${position.x}px, ${position.y}px)`,
@@ -147,28 +159,64 @@ export default function CalculatorWidget() {
         <div className="calc-display">{display}</div>
       </div>
       <div className="calc-pad">
-        <button type="button" className="calc-btn calc-btn-act" onClick={clear}>C</button>
-        <button type="button" className="calc-btn calc-btn-act" onClick={handleDel}>DEL</button>
-        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('/')}>/</button>
-        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('*')}>*</button>
+        <button type="button" className="calc-btn calc-btn-act" onClick={clear}>
+          C
+        </button>
+        <button type="button" className="calc-btn calc-btn-act" onClick={handleDel}>
+          DEL
+        </button>
+        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('/')}>
+          /
+        </button>
+        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('*')}>
+          *
+        </button>
 
-        <button type="button" className="calc-btn" onClick={() => handleDigit('7')}>7</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('8')}>8</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('9')}>9</button>
-        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('-')}>-</button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('7')}>
+          7
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('8')}>
+          8
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('9')}>
+          9
+        </button>
+        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('-')}>
+          -
+        </button>
 
-        <button type="button" className="calc-btn" onClick={() => handleDigit('4')}>4</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('5')}>5</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('6')}>6</button>
-        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('+')}>+</button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('4')}>
+          4
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('5')}>
+          5
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('6')}>
+          6
+        </button>
+        <button type="button" className="calc-btn calc-btn-op" onClick={() => handleOperator('+')}>
+          +
+        </button>
 
-        <button type="button" className="calc-btn" onClick={() => handleDigit('1')}>1</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('2')}>2</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('3')}>3</button>
-        <button type="button" className="calc-btn calc-btn-eq" onClick={calculate}>=</button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('1')}>
+          1
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('2')}>
+          2
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('3')}>
+          3
+        </button>
+        <button type="button" className="calc-btn calc-btn-eq" onClick={calculate}>
+          =
+        </button>
 
-        <button type="button" className="calc-btn calc-btn-zero" onClick={() => handleDigit('0')}>0</button>
-        <button type="button" className="calc-btn" onClick={() => handleDigit('.')}>.</button>
+        <button type="button" className="calc-btn calc-btn-zero" onClick={() => handleDigit('0')}>
+          0
+        </button>
+        <button type="button" className="calc-btn" onClick={() => handleDigit('.')}>
+          .
+        </button>
       </div>
     </div>
   );

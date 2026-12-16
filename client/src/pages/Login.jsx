@@ -1,11 +1,14 @@
+import { safeReturn } from '../utils/shortcuts.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = safeReturn(new URLSearchParams(location.search).get('returnTo'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -17,7 +20,7 @@ export default function Login() {
     setBusy(true);
     try {
       await login(email, password);
-      navigate('/', { replace: true });
+      navigate(destination, { replace: true });
     } catch (ex) {
       setErr(ex.message);
     } finally {
@@ -66,7 +69,7 @@ export default function Login() {
               Password
             </label>
             <Link
-              to="/forgot-password"
+              to={'/forgot-password?returnTo=' + encodeURIComponent(destination)}
               style={{ fontSize: '0.85rem', color: 'var(--primary)', textDecoration: 'none' }}
             >
               Forgot password?
@@ -87,7 +90,8 @@ export default function Login() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <p style={{ textAlign: 'center', marginTop: 16, color: 'var(--muted)', fontSize: '0.9rem' }}>
-          New to Spendly? <Link to="/register">Create an account</Link>
+          New to Spendly?{' '}
+          <Link to={'/register?returnTo=' + encodeURIComponent(destination)}>Create an account</Link>
         </p>
       </form>
     </div>

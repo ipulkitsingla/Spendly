@@ -138,7 +138,7 @@ export default function QuickAddSheet() {
     });
 
     const timer = setTimeout(() => {
-      amountRef.current?.focus();
+      amountRef.current?.focus({ preventScroll: true });
     }, 50);
 
     return () => {
@@ -218,7 +218,7 @@ export default function QuickAddSheet() {
       const firstRecent = recentCats.find((rc) => categories.some((c) => c.name === rc));
       setCategory(firstRecent || categories[0]?.name || 'Food');
     }
-    setTimeout(() => amountRef.current?.focus(), 20);
+    setTimeout(() => amountRef.current?.focus({ preventScroll: true }), 20);
   };
 
   const handleSubmit = async (e) => {
@@ -228,7 +228,7 @@ export default function QuickAddSheet() {
     const num = Number(amount);
     if (amount.trim() === '' || Number.isNaN(num) || num <= 0) {
       setErr('Enter an amount greater than 0');
-      amountRef.current?.focus();
+      amountRef.current?.focus({ preventScroll: true });
       return;
     }
 

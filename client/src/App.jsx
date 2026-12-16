@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { PrivacyProvider } from './context/PrivacyContext.jsx';
 import { QuickAddProvider } from './context/QuickAddContext.jsx';
@@ -7,6 +7,7 @@ import AppLayout from './components/AppLayout.jsx';
 import Brand from './components/Brand.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import CalculatorWidget from './components/CalculatorWidget.jsx';
+import { safeReturn } from './utils/shortcuts.js';
 import { APP_VERSION } from './utils/appMeta.js';
 
 const Login = lazy(() => import('./pages/Login.jsx'));
@@ -52,13 +53,22 @@ function AuthPageShell({ children }) {
 }
 
 function Protected({ children }) {
+  const location = useLocation();
   const { user, loading } = useAuth();
   if (loading) return <Loading />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user)
+    return (
+      <Navigate
+        to={'/login?returnTo=' + encodeURIComponent(safeReturn(location.pathname + location.search))}
+        replace
+      />
+    );
   return children;
 }
 
 export default function App() {
+  const location = useLocation();
+  const destination = safeReturn(new URLSearchParams(location.search).get('returnTo'));
   const { user, loading } = useAuth();
 
   return (
@@ -70,7 +80,7 @@ export default function App() {
             path="/login"
             element={
               !loading && user ? (
-                <Navigate to="/" replace />
+                <Navigate to={destination} replace />
               ) : (
                 <AuthPageShell>
                   <Login />
@@ -82,7 +92,7 @@ export default function App() {
             path="/register"
             element={
               !loading && user ? (
-                <Navigate to="/" replace />
+                <Navigate to={destination} replace />
               ) : (
                 <AuthPageShell>
                   <Register />
@@ -94,7 +104,7 @@ export default function App() {
             path="/forgot-password"
             element={
               !loading && user ? (
-                <Navigate to="/" replace />
+                <Navigate to={destination} replace />
               ) : (
                 <AuthPageShell>
                   <ForgotPassword />
@@ -122,7 +132,7 @@ export default function App() {
             <Route path="pending" element={<PendingPage />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to={destination} replace />} />
         </Routes>
       </Suspense>
     </>

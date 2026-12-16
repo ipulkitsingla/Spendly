@@ -1,10 +1,15 @@
+import { safeReturn } from '../utils/shortcuts.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../api.js';
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const loginUrl =
+    '/login?returnTo=' +
+    encodeURIComponent(safeReturn(new URLSearchParams(location.search).get('returnTo')));
   const [step, setStep] = useState('request_otp'); // 'request_otp', 'verify_otp', 'reset_password'
 
   // Form State
@@ -61,7 +66,7 @@ export default function ForgotPassword() {
     try {
       await api.resetPassword(resetToken, newPassword);
       alert('Password reset successfully! Please log in.');
-      navigate('/login');
+      navigate(loginUrl);
     } catch (error) {
       setErr(error.message || 'Failed to reset password');
     } finally {
@@ -198,7 +203,7 @@ export default function ForgotPassword() {
         <div className="auth-footer" style={{ marginTop: '32px' }}>
           <p>
             Remember your password?{' '}
-            <Link to="/login" className="auth-link">
+            <Link to={loginUrl} className="auth-link">
               Log in
             </Link>
           </p>

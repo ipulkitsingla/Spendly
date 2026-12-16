@@ -1,3 +1,4 @@
+import AnimatedMoney from './AnimatedMoney.jsx';
 import { useState } from 'react';
 import {
   Area,
@@ -40,7 +41,7 @@ export function Metric({ income, total, count, data, onClick }) {
         {income ? 'Income' : 'Expenses'}
         {onClick && <ChevronRight size={16} />}
       </span>
-      <strong>{formatPrivacyMoney(total)}</strong>
+      <strong><AnimatedMoney value={total}/></strong>
       <span className="metric-foot">
         {count} {count === 1 ? 'transaction' : 'transactions'}
         {!amountsHidden && data.length > 1 && count > 0 && (
@@ -198,7 +199,7 @@ export function Spending({ entries, total, onDetails, children }) {
             </ResponsiveContainer>
             <span>
               <small>Total</small>
-              <strong>{formatPrivacyMoney(total)}</strong>
+              <strong><AnimatedMoney value={total}/></strong>
             </span>
           </span>
           <span className="ring-list">

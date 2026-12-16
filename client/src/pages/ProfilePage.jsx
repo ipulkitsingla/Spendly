@@ -1,10 +1,11 @@
+import HomeScreenSettings from '../components/HomeScreenSettings.jsx';
 import { ShieldCheck, CalendarDays, FileDown, Mail, LogOut } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usePrivacy } from '../context/PrivacyContext.jsx';
 import { api } from '../api.js';
 import { monthKey } from '../utils/format.js';
-import { downloadMonthStatementPdf } from '../utils/pdfExport.js';
+import { downloadMonthStatementPdf, statementAccounts } from '../utils/pdfExport.js';
 import { APP_VERSION } from '../utils/appMeta.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import HeaderActions from '../components/HeaderActions.jsx';
@@ -88,19 +89,34 @@ export default function ProfilePage() {
     setPdfLoading(true);
     try {
       const bundle = await api.transactions(exportMonth, exportAccountId || undefined);
+      // Some accounts have only incoming transfers, repayments, or no activity.
+      // Ask for their historical opening instead of using today's balance.
+      const openings = {};
+      const missing = statementAccounts(bundle, accounts).filter((row) => row.opening == null);
+      for (let i = 0; i < missing.length; i += 3) {
+        await Promise.all(
+          missing.slice(i, i + 3).map(async ({ account }) => {
+            const detail = await api.transactions(exportMonth, account._id).catch(() => null);
+            if (detail && String(detail.accountId) === String(account._id))
+              openings[account._id] = detail.openingBalance;
+          }),
+        );
+      }
       downloadMonthStatementPdf({
+        openings,
         month: exportMonth,
         bundle,
         userName: user?.name,
         userEmail: user?.email,
         scopeLabel,
+        accounts,
       });
     } catch (e) {
       setPdfErr(e?.message || 'Could not build PDF. Try again when online.');
     } finally {
       setPdfLoading(false);
     }
-  }, [exportMonth, exportAccountId, user, scopeLabel]);
+  }, [exportMonth, exportAccountId, user, scopeLabel, accounts]);
 
   const emailPrefs = user?.emailPreferences || {
     monthlyStatement: true,
@@ -160,6 +176,7 @@ export default function ProfilePage() {
       </section>
 
       <div className="profile-sections">
+        <HomeScreenSettings/>
         <section className="card profile-card-block">
           <h3>
             <ShieldCheck size={19} />

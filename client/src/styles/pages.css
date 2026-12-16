@@ -319,7 +319,7 @@
   grid-column: 1/-1;
 }
 /* Overlays */
-body:has(.sheet-backdrop, .modal-backdrop) {
+html:has(.sheet-backdrop, .modal-backdrop, .biometric-overlay) {
   overflow: hidden;
 }
 .sheet-backdrop,

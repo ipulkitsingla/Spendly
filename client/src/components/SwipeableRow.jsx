@@ -20,7 +20,16 @@ export default function SwipeableRow({ children, onEdit, onDelete, onCopy }) {
     setOffset(0);
   };
 
+  const cancelDrag = () => {
+    if (!drag.current.active) return;
+    drag.current.active = false;
+    setDragging(false);
+    live.current = drag.current.startOff;
+    setOffset(live.current);
+  };
+
   const onTouchStart = (e) => {
+    if (e.touches.length !== 1) return cancelDrag();
     const t = e.touches[0];
     drag.current = {
       active: true,
@@ -38,9 +47,9 @@ export default function SwipeableRow({ children, onEdit, onDelete, onCopy }) {
     const dx = t.clientX - drag.current.startX;
     const dy = t.clientY - drag.current.startY;
     if (!drag.current.horizontal) {
-      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
         drag.current.horizontal = true;
-      } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+      } else if (Math.abs(dy) > 12) {
         drag.current.active = false;
         setDragging(false);
         return;
@@ -74,7 +83,7 @@ export default function SwipeableRow({ children, onEdit, onDelete, onCopy }) {
   const revealed = offset < -14;
 
   return (
-    <div className={`swipe-row-wrap${revealed ? ' swipe-row-wrap--open' : ''}`}>
+    <div className={`swipe-row-wrap${offset < 0 ? ' swipe-row-wrap--open' : ''}`}>
       <div
         className="swipe-row-actions"
         aria-hidden={!revealed}
@@ -119,7 +128,7 @@ export default function SwipeableRow({ children, onEdit, onDelete, onCopy }) {
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchEnd}
+        onTouchCancel={cancelDrag}
       >
         {children}
       </div>

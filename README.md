@@ -1,6 +1,6 @@
-# Spendly V3
+# Spendly V3.1
 
-Spendly tracks accounts, income, expenses, transfers, cards, budgets and repayments in Indian rupees. The React interface works with the original Express API and existing MongoDB database. This package includes the original server source, a redesigned client, and 11 tests for charts, calendar totals, comparisons, transaction copying and CSV output.
+Spendly tracks accounts, income, expenses, transfers, cards, budgets and repayments in Indian rupees. The React interface works with the original Express API and existing MongoDB database. This package includes the original server source, a redesigned client, and tests for charts, calendar totals, comparisons, transaction copying CSV output and statement balances.
 
 ## Using the redesign with your existing project
 
@@ -39,6 +39,10 @@ The server starts the original reminder scheduler. Avoid starting another copy a
 
 White cards sit on a pale blue background with navy text and cobalt actions. The optional dark theme uses deep navy. Blue indicates income and warm orange marks expenses on cash flow charts.
 
+## Mobile layout and PDF statements
+
+On phones, the month picker occupies a separate row. Swipe left on a transaction for actions or scroll vertically to read activity. The transfer form stacks the two accounts. Pinch zoom remains available. For monthly PDFs, Spendly uses the running balances and applies later deposits, withdrawals and card payments. It requests the selected month's opening balance for accounts without their own running balance. If that information is unavailable, the statement shows N/A.
+
 ## Using V3
 
 - Choose **Customize** on Overview to reorder or hide dashboard sections. Save the layout to keep it for your profile in this browser. Reset and save to restore the default order. Collapse the desktop sidebar with the button beside the logo.
@@ -58,6 +62,15 @@ White cards sit on a pale blue background with navy text and cobalt actions. The
 
 ## Verification and boundaries
 
-The UI was checked in Chromium with mock API responses, including sign-in, quick entry, transfers, card payment, filters, budget editing, PDF generation, local offline entry, layout persistence, touch gestures, keyboard navigation, draft cancellation, CSV export and privacy mode. The production build includes the original PWA registration and caches local fonts and artwork. The server, API client, authentication context, offline storage, sync and PDF utility were preserved. No live account, database, email delivery, real biometric device or production deployment was used.
+The UI was checked in Chromium with mock API responses, including sign-in, quick entry, transfers, card payment, filters, budget editing, PDF generation, local offline entry, layout persistence, touch gestures, keyboard navigation, draft cancellation, CSV export and privacy mode. The production build includes the original PWA registration and caches local fonts and artwork. The server, API client, authentication context, offline storage and sync were preserved. No live account, database, email delivery, real biometric device or production deployment was used.
 
 The archive omits private environment files, Git history, installed dependencies, generated builds, developer scratch scripts and the obsolete client backup. Use npm to restore dependencies. The font and icon licenses are in `client/public/licenses`.
+
+
+## Animated balances and Home Screen access
+
+The overview balance, income and expenses, and account card balances animate for 650 milliseconds. Hidden values remain masked. Reduce Motion displays final amounts immediately. Screen readers receive the final amount without intermediate updates.
+
+Settings contains Home screen shortcuts with install help and copyable links for Expense, Income, Transfer and Accounts. Android Chrome can install the app and supported launchers show the actions when its icon is held. On iPhone and iPad, add Spendly from Safari's Share menu. For separate action icons, create an Apple Shortcut using Open URLs with one of the supplied links, then Add to Home Screen. These links open through the browser, which may require sign-in separately from an installed web app. Sign-in returns to the chosen action. A quick action opens a draft that requires Save.
+
+Use the hosted app over HTTPS for installation. The standalone HTML is a fictional preview and cannot install the app. Installation and launcher behavior depend on the device and browser. These flows were tested with browser automation and simulated install events, without physical iOS or Android device installation.

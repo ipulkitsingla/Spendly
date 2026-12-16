@@ -1,3 +1,4 @@
+import AnimatedMoney from '../components/AnimatedMoney.jsx';
 import Insights from '../components/Insights.jsx';
 import { useDashboardLayout, DashboardLayout } from '../components/DashboardLayout.jsx';
 import { MonthPicker, Skeleton, EmptyState } from '../components/ReviewTools.jsx';
@@ -323,8 +324,8 @@ export default function Dashboard() {
               {heroBalanceHidden ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
-          <div className="balance-card-amount" key={month + accountFilter}>
-            {formatHeroMoney(balanceCardInfo.amount)}
+          <div className="balance-card-amount" >
+            <AnimatedMoney value={balanceCardInfo.amount} hero/>
           </div>
           {balanceCardInfo.showFormula && (
             <div className="balance-details">

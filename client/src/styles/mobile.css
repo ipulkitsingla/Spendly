@@ -1,0 +1,255 @@
+/* Keep long user-entered text inside its own row, including in dialogs. */
+.settled-item-row {
+  gap: 12px;
+}
+.settled-item-row > div,
+.person-entry-info,
+.sheet-chip,
+.spent-entry-row,
+.filter-clear,
+.modal,
+.sync-banner-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settled-item-amt {
+  max-width: 45%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  flex-shrink: 0;
+}
+.sheet-chip,
+.filter-clear,
+.sheet-compact-select {
+  max-width: 100%;
+}
+.sheet-transfer-grid {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.quick-add-sheet,
+.modal,
+.spent-entries-scroll,
+.calc-widget {
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+}
+.quick-add-sheet,
+.modal {
+  min-width: 0;
+  max-height: min(92dvh, calc(100dvh - 42px));
+}
+.calc-widget {
+  max-height: calc(100dvh - 16px);
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+}
+
+@media (max-width: 960px) {
+  html {
+    overscroll-behavior-x: none;
+    scroll-padding-bottom: calc(var(--nav-h) + var(--safe-bottom) + 15px);
+    -webkit-text-size-adjust: 100%;
+  }
+  #root {
+    overflow-x: clip;
+  }
+  .main-panel {
+    --gutter: clamp(14px, 4vw, 22px);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+  }
+  .bottom-nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-inline: max(5px, env(safe-area-inset-left)) max(5px, env(safe-area-inset-right));
+  }
+  .bottom-nav a {
+    min-width: 0;
+    min-height: 46px;
+    align-content: center;
+  }
+  .main-panel > .page-container,
+  .dashboard-page {
+    animation: none;
+  }
+  .dashboard-page .top-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 14px;
+  }
+  .dashboard-page .month-picker {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .dashboard-page .dash-heading {
+    margin-right: 0;
+  }
+  .month-picker button {
+    width: 44px;
+  }
+  .month-picker label {
+    flex: 1;
+    min-width: 0;
+  }
+  /* Keep phone browsers from zooming into small form controls. */
+  .input,
+  .month-picker input,
+  .sheet-form .input,
+  .search-filter-card .input {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .calc-equation {
+    overflow-wrap: anywhere;
+  }
+  .panel-heading,
+  .sheet-section-label {
+    flex-wrap: wrap;
+  }
+  .ledger-row-amt {
+    white-space: normal;
+    text-align: right;
+    max-width: 100%;
+  }
+  .overview-side,
+  .stats-insights-grid,
+  .stats-overview-grid,
+  .profile-sections,
+  .charts-grid {
+    min-width: 0;
+  }
+  .sheet-chip,
+  .sheet-mode-tab {
+    min-height: 40px;
+  }
+  .sheet-backdrop,
+  .modal-backdrop {
+    overscroll-behavior: none;
+  }
+}
+@media (max-width: 600px) {
+  .main-panel {
+    padding-top: calc(16px + env(safe-area-inset-top));
+  }
+  .dashboard-page .top-bar,
+  .calendar-page .top-bar {
+    row-gap: 12px;
+  }
+  .dashboard-page .top-bar,
+  .top-bar {
+    margin-bottom: 16px;
+  }
+  .month-picker {
+    height: 42px;
+  }
+  .balance-card,
+  .balance-card.balance-card--compact {
+    padding: 18px;
+    min-height: 150px;
+  }
+  .balance-card--compact {
+    margin-bottom: 20px;
+  }
+  .balance-card-amount,
+  .balance-card--compact .balance-card-amount {
+    font-size: clamp(1.7rem, 8.3vw, 2.1rem);
+    margin: 6px 0 14px;
+    max-width: 100%;
+  }
+  .balance-details {
+    gap: 14px;
+  }
+  .balance-details span + span {
+    padding-left: 14px;
+  }
+  .insights > span {
+    align-self: stretch;
+    align-items: flex-start;
+  }
+  .insights > span > span {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    height: 100%;
+  }
+  .modal {
+    padding-bottom: calc(18px + var(--safe-bottom));
+  }
+  .quick-add-sheet,
+  .modal {
+    max-height: calc(100dvh - max(10px, env(safe-area-inset-top)));
+  }
+  .sheet-transfer-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .sheet-transfer-arrow {
+    display: none;
+  }
+  .sheet-form {
+    gap: 14px;
+  }
+  .sheet-mode-tabs {
+    min-width: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sheet-close-btn {
+    width: 36px;
+    height: 40px;
+  }
+  .sheet-section-label {
+    gap: 4px;
+  }
+  .sheet-compact-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-card-top {
+    padding: 19px;
+    min-height: 175px;
+  }
+}
+@media (max-width: 370px) {
+  .main-panel {
+    --gutter: 10px;
+  }
+  .dashboard-page .top-bar {
+    column-gap: 6px;
+  }
+  .metric-heading {
+    gap: 5px;
+  }
+  .metric-heading i {
+    width: 25px;
+    height: 25px;
+  }
+  .metric-foot {
+    font-size: 0.68rem;
+  }
+  .dashboard-page .insights small {
+    font-size: 0.68rem;
+  }
+  .sheet-mode-tab {
+    font-size: 0.8rem;
+    padding-inline: 1px;
+  }
+  .chart-card,
+  .activity,
+  .cash-flow {
+    padding-inline: 12px;
+  }
+}
+
+.animated-money {display:inline-grid;max-width:100%;font-variant-numeric:tabular-nums;vertical-align:bottom}
+.animated-money > span {grid-area:1/1;min-width:0;overflow-wrap:anywhere}
+.money-size {visibility:hidden}
+.money-ticker {text-align:inherit}
+.home-screen-settings details {border-top:1px solid var(--border);padding-block:12px}
+.home-screen-settings summary {cursor:pointer;font-weight:650}
+.home-screen-settings p {font-size:.88rem;line-height:1.6;overflow-wrap:anywhere}
+.shortcut-links {display:grid;gap:14px}
+.shortcut-links > div {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.shortcut-links .btn {min-width:0;white-space:normal}
+.shortcut-links input {grid-column:1/-1;width:100%;min-width:0;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:9px;font-size:16px}

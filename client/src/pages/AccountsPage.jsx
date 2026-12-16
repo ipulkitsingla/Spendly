@@ -1,3 +1,4 @@
+import AnimatedMoney from '../components/AnimatedMoney.jsx';
 import { Wifi as Contactless, CreditCard } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -200,11 +201,15 @@ export default function AccountsPage() {
 
       <section className="balance-card balance-card--compact">
         <span className="balance-card-label">Net worth today</span>
-        <div className="balance-card-amount">{formatHeroMoney(netWorth)}</div>
-        <p className="balance-formula-line">
-          Cash &amp; bank {formatPrivacyMoney(totalAssets)} − Card dues{' '}
-          {formatPrivacyMoney(totalLiabilities)}
-        </p>
+        <div className="balance-card-amount"><AnimatedMoney value={netWorth} hero/></div>
+        <div className="balance-details">
+          <span>
+            Cash &amp; bank<b>{formatPrivacyMoney(totalAssets)}</b>
+          </span>
+          <span>
+            Card dues<b>{formatPrivacyMoney(totalLiabilities)}</b>
+          </span>
+        </div>
       </section>
 
       {err && <p className="error-text">{err}</p>}
@@ -249,7 +254,7 @@ export default function AccountsPage() {
 
                   <div className="account-card-balance">
                     <span className="account-bal-caption">Available balance</span>
-                    <strong className="account-bal-num">{formatPrivacyMoney(a.balance)}</strong>
+                    <strong className="account-bal-num"><AnimatedMoney value={a.balance}/></strong>
                   </div>
                 </div>
 
@@ -354,7 +359,7 @@ export default function AccountsPage() {
                     <div className="account-card-balance">
                       <span className="account-bal-caption">Total dues</span>
                       <strong className={`account-bal-num ${used > 0 ? 'type-expense' : ''}`}>
-                        {formatPrivacyMoney(used)}
+                        <AnimatedMoney value={used}/>
                       </strong>
                     </div>
                   </div>

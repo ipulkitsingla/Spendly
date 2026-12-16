@@ -825,7 +825,7 @@ button {
 }
 
 .sheet-date-wrap {
-  min-width: 145px;
+  min-width: 0;
 }
 
 .sheet-date-input {
