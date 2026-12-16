@@ -1,3 +1,6 @@
+import Insights from '../components/Insights.jsx';
+import { useDashboardLayout, DashboardLayout } from '../components/DashboardLayout.jsx';
+import { MonthPicker, Skeleton, EmptyState } from '../components/ReviewTools.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -10,25 +13,15 @@ import {
   formatMonthLong,
   toLocalDateKey,
 } from '../utils/dates.js';
-import { monthKey, shiftMonth } from '../utils/format.js';
+import { monthKey } from '../utils/format.js';
 import EditTransactionModal from '../components/EditTransactionModal.jsx';
 import BiometricOverlay from '../components/BiometricOverlay.jsx';
+import { CalendarDays, ArrowUpRight, ChevronRight, Eye, EyeOff, Pencil, X } from 'lucide-react';
+import { FlowChart, Metric, Spending } from '../components/OverviewCharts.jsx';
+import { buildFlow } from '../utils/overview.js';
+import AccountIcon from '../components/AccountIcon.jsx';
 import HeaderActions from '../components/HeaderActions.jsx';
 import TransactionRow, { TxRowIcon, getTxDisplay } from '../components/TransactionRow.jsx';
-
-function groupByLocalDay(txs) {
-  const map = new Map();
-  for (const tx of txs) {
-    const key = toLocalDateKey(tx.date) || 'unknown';
-    if (!map.has(key)) map.set(key, []);
-    map.get(key).push(tx);
-  }
-  return Array.from(map.entries()).map(([dateKey, items]) => ({
-    dateKey,
-    label: dateKey === 'unknown' ? 'Other' : formatActivityDayLabel(dateKey),
-    items,
-  }));
-}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -36,9 +29,8 @@ export default function Dashboard() {
   const {
     faceLock,
     credentialId,
-    registerBiometric,
+    amountsHidden,
     lock,
-    biometricReady,
     revealWithBiometric,
     revealWithTap,
     heroBalanceHidden,
@@ -47,12 +39,17 @@ export default function Dashboard() {
   } = usePrivacy();
 
   const { user, updateBudget } = useAuth();
+  const { layout, button, modal, notice } = useDashboardLayout(user.id);
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const [showBio, setShowBio] = useState(false);
-  const [faceErr, setFaceErr] = useState('');
+  const [visible, setVisible] = useState(6);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showSpentModal, setShowSpentModal] = useState(false);
+  const [budgetError, setBudgetError] = useState('');
+  const [savingBudget, setSavingBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
-  const monthInputRef = useRef(null);
+  const requestId = useRef(0);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [month, setMonth] = useState(() => monthKey());
@@ -68,7 +65,7 @@ export default function Dashboard() {
         return p;
       });
     },
-    [setSearchParams]
+    [setSearchParams],
   );
 
   const [accounts, setAccounts] = useState([]);
@@ -100,8 +97,13 @@ export default function Dashboard() {
   }, []);
 
   const loadTx = useCallback(async () => {
-    const data = await api.transactions(month, accountFilter || undefined);
-    setBundle(data);
+    const id = ++requestId.current;
+    try {
+      const data = await api.transactions(month, accountFilter || undefined);
+      if (id === requestId.current) setBundle(data);
+    } catch (error) {
+      if (id === requestId.current) setErr(error.message);
+    }
   }, [month, accountFilter]);
 
   const refresh = useCallback(() => {
@@ -115,6 +117,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     setErr('');
+    setBundle(null);
+    setVisible(6);
     loadTx().catch((e) => setErr(e.message));
   }, [loadTx]);
 
@@ -128,32 +132,26 @@ export default function Dashboard() {
     };
   }, [refresh]);
 
-  const deleteTx = useCallback(
-    async (tx) => {
-      if (!window.confirm('Delete this transaction? Balances will be recalculated.')) return;
-      setErr('');
-      try {
-        await api.deleteTransaction(tx._id);
-        window.dispatchEvent(new CustomEvent('spendly-data-changed'));
-        await refresh();
-      } catch (e) {
-        setErr(e.message);
-      }
-    },
-    [refresh]
-  );
+  const deleteTx = useCallback(async (tx) => {
+    if (!window.confirm('Delete this transaction? Balances will be recalculated.')) return;
+    setErr('');
+    try {
+      await api.deleteTransaction(tx._id);
+      window.dispatchEvent(new CustomEvent('spendly-data-changed'));
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, []);
 
   const accountsById = useMemo(
     () => Object.fromEntries(accounts.map((a) => [String(a._id), a])),
-    [accounts]
+    [accounts],
   );
 
   const liveCashAndBank = useMemo(
     () =>
-      accounts
-        .filter((a) => a.type !== 'credit')
-        .reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
-    [accounts]
+      accounts.filter((a) => a.type !== 'credit').reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
+    [accounts],
   );
 
   const liveCardDues = useMemo(
@@ -161,7 +159,7 @@ export default function Dashboard() {
       accounts
         .filter((a) => a.type === 'credit')
         .reduce((sum, a) => sum + (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0), 0),
-    [accounts]
+    [accounts],
   );
 
   const liveNetWorth = liveCashAndBank - liveCardDues;
@@ -216,24 +214,33 @@ export default function Dashboard() {
       cardDues: liveCardDues,
       showFormula: true,
     };
-  }, [filteredAccount, isCurrentMonth, isFutureMonth, bundle, month, liveNetWorth, liveCashAndBank, liveCardDues]);
+  }, [
+    filteredAccount,
+    isCurrentMonth,
+    isFutureMonth,
+    bundle,
+    month,
+    liveNetWorth,
+    liveCashAndBank,
+    liveCardDues,
+  ]);
 
   const txs = bundle?.transactions || [];
   const monthIncome = useMemo(
     () => txs.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0),
-    [txs]
+    [txs],
   );
   const spentTxs = useMemo(
     () => txs.filter((t) => t.type === 'expense' || t.type === 'credit_expense'),
-    [txs]
+    [txs],
   );
   const monthSpent = useMemo(
     () => spentTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0),
-    [spentTxs]
+    [spentTxs],
   );
 
   const spentByCategory = useMemo(() => {
-    const map = {};
+    const map = Object.create(null);
     for (const tx of spentTxs) {
       const cat = tx.category || 'Other';
       map[cat] = (map[cat] || 0) + (Number(tx.amount) || 0);
@@ -241,7 +248,7 @@ export default function Dashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [spentTxs]);
 
-  const groupedTxs = useMemo(() => groupByLocalDay(txs), [txs]);
+  const flow = useMemo(() => buildFlow(txs, month), [txs, month]);
 
   const budgetLimit = Number(user?.monthlyBudget || 0);
   const budgetPct = budgetLimit > 0 ? Math.round((monthSpent / budgetLimit) * 100) : 0;
@@ -262,6 +269,13 @@ export default function Dashboard() {
     if (heroBalanceHidden) {
       if (faceLock && credentialId) {
         setShowBio(true);
+        setErr('');
+        try {
+          if (!(await revealWithBiometric()))
+            setErr('Verification was cancelled or failed. Your balance is still hidden.');
+        } finally {
+          setShowBio(false);
+        }
       } else {
         await revealWithTap();
       }
@@ -270,323 +284,246 @@ export default function Dashboard() {
     }
   };
 
-  const liquidAccounts = useMemo(() => accounts.filter((a) => a.type !== 'credit'), [accounts]);
-  const creditAccounts = useMemo(() => accounts.filter((a) => a.type === 'credit'), [accounts]);
-
   return (
     <div className="dashboard-page">
-      {showBio && (
-        <BiometricOverlay
-          onComplete={() => {
-            setShowBio(false);
-            revealWithBiometric().catch(() => {});
-          }}
-        />
-      )}
+      {showBio && <BiometricOverlay />}
 
-      {/* 1. TOP BAR: Month picker + Search & Profile */}
       <header className="top-bar">
-        <div className="month-picker" aria-label="Selected month">
-          <button
-            type="button"
-            className="month-arrow-btn"
-            aria-label="Previous month"
-            onClick={() => setMonth((m) => shiftMonth(m, -1))}
-          >
-            ‹
-          </button>
-
-          <label
-            className="month-label-trigger"
-            title="Pick month"
-            onClick={() => {
-              try {
-                monthInputRef.current?.showPicker?.();
-              } catch {
-                /* ignore */
-              }
-            }}
-          >
-            <span className="month-title-text">{monthTitle}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-            <input
-              ref={monthInputRef}
-              type="month"
-              value={month}
-              onChange={(e) => {
-                if (e.target.value) setMonth(e.target.value);
-              }}
-              aria-label="Choose month"
-            />
-          </label>
-
-          <button
-            type="button"
-            className="month-arrow-btn"
-            aria-label="Next month"
-            onClick={() => setMonth((m) => shiftMonth(m, 1))}
-          >
-            ›
-          </button>
+        <div className="dash-heading">
+          <h1 className="page-title">Overview</h1>
+          <span>
+            {greeting}
+            {user.name ? ', ' + user.name.trim().split(/\s+/)[0] : ''}
+          </span>
         </div>
-
+        {button}
+        <MonthPicker month={month} change={setMonth} />
         <HeaderActions />
       </header>
-
-      <div className="dashboard-grid">
-        {/* LEFT COLUMN ON DESKTOP / TOP SECTIONS ON MOBILE */}
-        <div className="dashboard-summary-col">
-          {/* 2. MAIN BALANCE CARD */}
-          <section className="balance-card">
-            <div className="balance-card-top">
-              <div className="balance-label-group">
-                <span className="balance-card-label">{balanceCardInfo.label}</span>
-                {filteredAccount && (
-                  <button
-                    type="button"
-                    className="filter-clear-chip"
-                    onClick={() => updateAccountFilter('')}
-                    title="Show all accounts"
-                  >
-                    All accounts ×
-                  </button>
-                )}
-              </div>
-
-              <button
-                type="button"
-                className="balance-eye-btn"
-                aria-label={heroBalanceHidden ? 'Show balance' : 'Hide balance'}
-                title={heroBalanceHidden ? 'Show balance' : 'Hide balance'}
-                onClick={handleTogglePrivacy}
-              >
-                {heroBalanceHidden ? (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
-            </div>
-
-            <div className="balance-card-amount">
-              {formatHeroMoney(balanceCardInfo.amount)}
-            </div>
-
-            {balanceCardInfo.showFormula && (
-              <p className="balance-formula-line">
-                Cash &amp; bank {formatHeroMoney(balanceCardInfo.cashAndBank)} − Card dues{' '}
-                {formatHeroMoney(balanceCardInfo.cardDues)}
-              </p>
-            )}
-
-            <p className="balance-pending-line">
-              <button type="button" className="balance-pending-link" onClick={() => navigate('/pending')}>
-                Pending repayments: {formatPrivacyMoney(pendingTotal)}
-                {pendingCount > 0 ? ` (${pendingCount})` : ''} · not included
-              </button>
-            </p>
-
-            {(!faceLock || !credentialId) && biometricReady && (
-              <button
-                type="button"
-                className="balance-biometric-btn"
-                onClick={async () => {
-                  setFaceErr('');
-                  try {
-                    await registerBiometric();
-                  } catch (e) {
-                    setFaceErr(e.message || 'Could not enable Biometric Lock');
-                  }
-                }}
-              >
-                Enable biometric privacy lock
-              </button>
-            )}
-            {faceErr && <p className="error-text compact">{faceErr}</p>}
-          </section>
-
-          {/* 3. MONTHLY SUMMARY */}
-          <section className="monthly-summary-card">
-            <div className="monthly-summary-row">
-              <div className="summary-metric">
-                <span className="summary-metric-label">Income</span>
-                <strong className="summary-metric-val type-income">
-                  {formatPrivacyMoney(monthIncome)}
-                </strong>
-              </div>
-
-              <span className="summary-dot" aria-hidden="true">·</span>
-
-              <button
-                type="button"
-                className="summary-metric summary-metric-btn"
-                onClick={() => setShowSpentModal(true)}
-                title="View entries behind Spent"
-              >
-                <span className="summary-metric-label">
-                  Spent <span aria-hidden="true">›</span>
-                </span>
-                <strong className="summary-metric-val type-expense">
-                  {formatPrivacyMoney(monthSpent)}
-                </strong>
-              </button>
-            </div>
-
-            {!accountFilter && budgetLimit > 0 && (
-              <div
-                className="summary-budget-block"
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setBudgetInput(String(budgetLimit));
-                  setShowBudgetModal(true);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setBudgetInput(String(budgetLimit));
-                    setShowBudgetModal(true);
-                  }
-                }}
-              >
-                <div className="summary-budget-meta">
-                  <span>
-                    Budget: {formatPrivacyMoney(monthSpent)} of {formatPrivacyMoney(budgetLimit)}
-                  </span>
-                  <span className={budgetRemaining < 0 ? 'type-expense' : 'summary-budget-left'}>
-                    {budgetRemaining >= 0
-                      ? `${formatPrivacyMoney(budgetRemaining)} left`
-                      : `${formatPrivacyMoney(Math.abs(budgetRemaining))} over`}
-                  </span>
-                </div>
-                <div className="budget-track">
-                  <div
-                    className={`budget-fill ${budgetRemaining < 0 ? 'over' : ''}`}
-                    style={{ width: `${Math.min(100, budgetPct)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {!accountFilter && budgetLimit <= 0 && (
-              <button
-                type="button"
-                className="summary-set-budget-link"
-                onClick={() => {
-                  setBudgetInput('');
-                  setShowBudgetModal(true);
-                }}
-              >
-                + Set monthly budget
-              </button>
-            )}
-          </section>
-
-          {/* DESKTOP ACCOUNT SUMMARY (beside ledger on >= 900px) */}
-          <section className="desktop-accounts-panel card">
-            <div className="panel-head-row">
-              <h2>Account summary</h2>
-              <button type="button" className="btn-link" onClick={() => navigate('/accounts')}>
-                Manage
-              </button>
-            </div>
-
-            <div className="desktop-acc-group">
-              <span className="desktop-acc-group-title">Money you have</span>
-              {liquidAccounts.map((a) => {
-                const active = String(accountFilter) === String(a._id);
-                return (
-                  <button
-                    key={a._id}
-                    type="button"
-                    className={`desktop-acc-row ${active ? 'active' : ''}`}
-                    onClick={() => updateAccountFilter(active ? '' : String(a._id))}
-                  >
-                    <span>{a.name}</span>
-                    <strong>{formatPrivacyMoney(a.balance)}</strong>
-                  </button>
-                );
-              })}
-            </div>
-
-            {creditAccounts.length > 0 && (
-              <div className="desktop-acc-group">
-                <span className="desktop-acc-group-title">Credit cards</span>
-                {creditAccounts.map((a) => {
-                  const used = (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0);
-                  const active = String(accountFilter) === String(a._id);
-                  return (
-                    <button
-                      key={a._id}
-                      type="button"
-                      className={`desktop-acc-row ${active ? 'active' : ''}`}
-                      onClick={() => updateAccountFilter(active ? '' : String(a._id))}
-                    >
-                      <span>{a.name}</span>
-                      <strong className="type-expense">{formatPrivacyMoney(used)}</strong>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* 4. RECENT ACTIVITY (Scrollable Ledger) */}
-        <section className="dashboard-ledger-col" aria-label="Recent activity">
-          <div className="ledger-section-head">
-            <div className="ledger-head-left">
-              <h2>Recent activity</h2>
-              {txs.length > 0 && <span className="count-badge">{txs.length}</span>}
-            </div>
-            <button type="button" className="btn-link" onClick={() => navigate('/search')}>
-              Search all
+      {modal}
+      {notice && <p role="status">{notice}</p>}
+      {err && (
+        <p className="error-text" role="alert">
+          {err}
+        </p>
+      )}
+      {accountFilter && (
+        <button className="filter-clear" onClick={() => updateAccountFilter('')}>
+          {filteredAccount?.name || 'Filtered account'} <X size={15} />
+        </button>
+      )}
+      <div className="overview-summary" aria-busy={!bundle && !err}>
+        <section className="balance-card">
+          <div className="balance-card-label">
+            {balanceCardInfo.label}
+            <button
+              aria-label={heroBalanceHidden ? 'Show balance' : 'Hide balance'}
+              onClick={handleTogglePrivacy}
+            >
+              {heroBalanceHidden ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
-
-          {err && <p className="error-text">{err}</p>}
-
-          {txs.length === 0 ? (
-            <div className="empty-ledger-card">
-              <p>No activity recorded for {monthTitle}.</p>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => openQuickAdd({ mode: 'expense' })}
-              >
-                + Record transaction
-              </button>
+          <div className="balance-card-amount" key={month + accountFilter}>
+            {formatHeroMoney(balanceCardInfo.amount)}
+          </div>
+          {balanceCardInfo.showFormula && (
+            <div className="balance-details">
+              <span>
+                Cash &amp; bank<b>{formatHeroMoney(balanceCardInfo.cashAndBank)}</b>
+              </span>
+              <span>
+                Card dues<b>{formatHeroMoney(balanceCardInfo.cardDues)}</b>
+              </span>
             </div>
-          ) : (
-            <div className="ledger-groups">
-              {groupedTxs.map((group) => (
-                <div key={group.dateKey} className="ledger-group">
-                  <div className="ledger-group-title">{group.label}</div>
+          )}
+        </section>
+        <Metric
+          income
+          total={monthIncome}
+          data={flow}
+          count={txs.filter((t) => t.type === 'income').length}
+        />
+        <Metric
+          total={monthSpent}
+          data={flow}
+          count={spentTxs.length}
+          onClick={() => setShowSpentModal(true)}
+        />
+      </div>
+      {!bundle && !err ? (
+        <Skeleton label="Loading monthly overview" />
+      ) : (
+        <DashboardLayout
+          layout={layout}
+          widgets={{
+            insights: bundle && !amountsHidden && (
+              <Insights month={month} account={accountFilter} txs={txs} budget={budgetLimit} />
+            ),
+            flow: <FlowChart data={flow} month={month} empty={!monthIncome && !monthSpent} />,
+            spending: (
+              <Spending
+                entries={spentByCategory}
+                total={monthSpent}
+                onDetails={() => setShowSpentModal(true)}
+              >
+                {!accountFilter && (
+                  <button
+                    disabled={amountsHidden}
+                    className="budget"
+                    onClick={() => {
+                      setBudgetInput(budgetLimit ? String(budgetLimit) : '');
+                      setBudgetError('');
+                      setShowBudgetModal(true);
+                    }}
+                  >
+                    <span>
+                      Monthly budget {!amountsHidden && <Pencil size={12} />}
+                      <b className={budgetRemaining < 0 && budgetLimit ? 'type-expense' : ''}>
+                        {amountsHidden
+                          ? 'Hidden'
+                          : budgetLimit
+                            ? formatPrivacyMoney(Math.abs(budgetRemaining)) +
+                              (budgetRemaining < 0 ? ' over' : ' left')
+                            : '+ Set budget'}
+                      </b>
+                    </span>
+                    {budgetLimit > 0 && !amountsHidden && (
+                      <>
+                        <span className="budget-track">
+                          <span
+                            className={'budget-fill' + (budgetRemaining < 0 ? ' over' : '')}
+                            style={{ width: Math.min(100, budgetPct) + '%' }}
+                          />
+                        </span>
+                        <span className="budget-note">
+                          {formatPrivacyMoney(monthSpent)} of {formatPrivacyMoney(budgetLimit)}
+                          <b>{budgetPct}%</b>
+                        </span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </Spending>
+            ),
+            activity: (
+              <section className="card activity">
+                <div className="panel-heading">
+                  <h2>Recent activity</h2>
+                  <div className="activity-actions">
+                    <button
+                      className="calendar-link"
+                      aria-label="Open calendar"
+                      title="Open calendar"
+                      onClick={() =>
+                        navigate(
+                          '/calendar?month=' +
+                            month +
+                            (accountFilter ? '&accountId=' + encodeURIComponent(accountFilter) : ''),
+                        )
+                      }
+                    >
+                      <CalendarDays size={17} />
+                    </button>
+                    <button className="btn-link" onClick={() => navigate('/search')}>
+                      Search all <ArrowUpRight size={15} />
+                    </button>
+                  </div>
+                </div>
+                {txs.length === 0 ? (
+                  <EmptyState>
+                    {bundle
+                      ? 'No transactions for ' + monthTitle + '.'
+                      : err
+                        ? 'Activity unavailable.'
+                        : 'Loading activity…'}
+
+                    {bundle && (
+                      <button
+                        className="btn btn-primary btn-sm"
+                        onClick={() => openQuickAdd({ mode: 'expense' })}
+                      >
+                        Record transaction
+                      </button>
+                    )}
+                  </EmptyState>
+                ) : (
                   <ul className="ledger-group-list">
-                    {group.items.map((tx) => (
+                    {txs.slice(0, visible).map((tx) => (
                       <TransactionRow
                         key={tx._id}
                         tx={tx}
                         accountsById={accountsById}
                         onEdit={setEditTx}
                         onDelete={deleteTx}
+                        showDate
                       />
                     ))}
                   </ul>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+                )}
+                {txs.length > visible && (
+                  <button
+                    className="btn btn-ghost btn-block btn-sm"
+                    onClick={() => setVisible((v) => v + 12)}
+                  >
+                    Show more ({txs.length - visible})
+                  </button>
+                )}
+              </section>
+            ),
+            wallets: (
+              <aside className="overview-side">
+                <section className="card wallets">
+                  <div className="panel-heading">
+                    <h2>My accounts</h2>
+                    <button className="btn-link" onClick={() => navigate('/accounts')}>
+                      Manage <ArrowUpRight size={15} />
+                    </button>
+                  </div>
+                  {accounts.length === 0 && (
+                    <button className="btn btn-ghost btn-block" onClick={() => navigate('/accounts')}>
+                      Add an account
+                    </button>
+                  )}
+                  {accounts.map((a) => {
+                    const active = accountFilter === String(a._id);
+                    const credit = a.type === 'credit';
+                    return (
+                      <button
+                        key={a._id}
+                        className="wallet-line"
+                        aria-pressed={active}
+                        onClick={() => updateAccountFilter(active ? '' : String(a._id))}
+                      >
+                        <AccountIcon type={a.type} />
+                        <span>
+                          {a.name}
+                          <small>
+                            {credit ? 'Credit card dues' : a.type === 'online' ? 'Bank' : a.type}
+                          </small>
+                        </span>
+                        <b className={credit ? 'type-expense' : ''}>
+                          {formatPrivacyMoney(
+                            credit
+                              ? (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0)
+                              : a.balance,
+                          )}
+                        </b>
+                      </button>
+                    );
+                  })}
+                </section>
+                <button className="card receivable" onClick={() => navigate('/pending')}>
+                  <span>
+                    Pending repayments ({pendingCount})<small>Excluded from net worth</small>
+                  </span>
+                  <strong>{formatPrivacyMoney(pendingTotal)}</strong>
+                  <ChevronRight size={17} />
+                </button>
+              </aside>
+            ),
+          }}
+        />
+      )}
 
       {/* EDIT TRANSACTION MODAL */}
       {editTxNormalized && (
@@ -603,7 +540,12 @@ export default function Dashboard() {
       {/* SPENT BREAKDOWN DRAWER / MODAL */}
       {showSpentModal && (
         <div className="modal-backdrop" role="presentation" onClick={() => setShowSpentModal(false)}>
-          <div className="modal modal-tall" role="dialog" aria-label="Spending breakdown" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal modal-tall"
+            role="dialog"
+            aria-label="Spending breakdown"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div>
                 <h2 style={{ margin: 0 }}>Spent in {monthTitle}</h2>
@@ -612,7 +554,12 @@ export default function Dashboard() {
                   <strong>{formatPrivacyMoney(monthSpent)}</strong>
                 </p>
               </div>
-              <button type="button" className="btn-close" aria-label="Close" onClick={() => setShowSpentModal(false)}>
+              <button
+                type="button"
+                className="btn-close"
+                aria-label="Close"
+                onClick={() => setShowSpentModal(false)}
+              >
                 ×
               </button>
             </div>
@@ -669,10 +616,20 @@ export default function Dashboard() {
       {/* BUDGET EDIT MODAL */}
       {showBudgetModal && (
         <div className="modal-backdrop" role="presentation" onClick={() => setShowBudgetModal(false)}>
-          <div className="modal" role="dialog" aria-label="Monthly budget" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-label="Monthly budget"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <h2 style={{ margin: 0 }}>Monthly Budget</h2>
-              <button type="button" className="btn-close" aria-label="Close" onClick={() => setShowBudgetModal(false)}>
+              <button
+                type="button"
+                className="btn-close"
+                aria-label="Close"
+                onClick={() => setShowBudgetModal(false)}
+              >
                 ×
               </button>
             </div>
@@ -680,10 +637,13 @@ export default function Dashboard() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
+                  setSavingBudget(true);
                   await updateBudget(Number(budgetInput) || 0);
                   setShowBudgetModal(false);
                 } catch (ex) {
-                  setErr(ex.message);
+                  setBudgetError(ex.message);
+                } finally {
+                  setSavingBudget(false);
                 }
               }}
             >
@@ -703,12 +663,21 @@ export default function Dashboard() {
                   onChange={(e) => setBudgetInput(e.target.value)}
                 />
               </div>
+              {budgetError && (
+                <p role="alert" className="error-text">
+                  {budgetError}
+                </p>
+              )}
               <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => setShowBudgetModal(false)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowBudgetModal(false)}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Save Budget
+                <button type="submit" className="btn btn-primary" disabled={savingBudget}>
+                  {savingBudget ? 'Saving…' : 'Save budget'}
                 </button>
               </div>
             </form>

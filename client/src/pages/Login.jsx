@@ -1,3 +1,4 @@
+import PasswordInput from '../components/PasswordInput.jsx';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -27,19 +28,18 @@ export default function Login() {
   return (
     <div className="auth-screen">
       <div className="brand">
-        <h1>Spendly</h1>
-        <p>Personal money tracker</p>
+        <h1>Welcome back</h1>
+        <p>Sign in to your Spendly account.</p>
       </div>
       <form onSubmit={submit} className="card" method="post" action="/login">
-        {err && (
-          <p style={{ color: 'var(--expense)', marginTop: 0, fontSize: '0.9rem' }}>{err}</p>
-        )}
+        {err && <p style={{ color: 'var(--expense)', marginTop: 0, fontSize: '0.9rem' }}>{err}</p>}
         <div className="field">
           <label className="label" htmlFor="login-email">
             Email
           </label>
           <input
             id="login-email"
+            placeholder="you@example.com"
             name="username"
             className="input"
             type="email"
@@ -54,17 +54,29 @@ export default function Login() {
           />
         </div>
         <div className="field">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+            }}
+          >
             <label className="label" htmlFor="login-password" style={{ marginBottom: 0 }}>
               Password
             </label>
-            <Link to="/forgot-password" style={{ fontSize: '0.85rem', color: 'var(--primary)', textDecoration: 'none' }}>Forgot Password?</Link>
+            <Link
+              to="/forgot-password"
+              style={{ fontSize: '0.85rem', color: 'var(--primary)', textDecoration: 'none' }}
+            >
+              Forgot password?
+            </Link>
           </div>
-          <input
+          <PasswordInput
             id="login-password"
+            placeholder="Enter your password"
             name="password"
             className="input"
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
@@ -75,7 +87,7 @@ export default function Login() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <p style={{ textAlign: 'center', marginTop: 16, color: 'var(--muted)', fontSize: '0.9rem' }}>
-          No account? <Link to="/register">Create one</Link>
+          New to Spendly? <Link to="/register">Create an account</Link>
         </p>
       </form>
     </div>

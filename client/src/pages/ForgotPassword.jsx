@@ -1,3 +1,4 @@
+import PasswordInput from '../components/PasswordInput.jsx';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -5,13 +6,13 @@ import { api } from '../api.js';
 export default function ForgotPassword() {
   const navigate = useNavigate();
   const [step, setStep] = useState('request_otp'); // 'request_otp', 'verify_otp', 'reset_password'
-  
+
   // Form State
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [resetToken, setResetToken] = useState('');
-  
+
   // UI State
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
@@ -72,13 +73,15 @@ export default function ForgotPassword() {
     <div className="auth-screen animate-fade-in">
       <div className="auth-card">
         <h1 className="auth-title">Reset Password</h1>
-        
+
         {step === 'request_otp' && (
           <>
             <p className="auth-subtitle">Enter your email to receive a 6-digit verification code.</p>
             <form onSubmit={handleRequestOtp}>
               <div className="form-group">
-                <label className="label" htmlFor="email">Email address</label>
+                <label className="label" htmlFor="email">
+                  Email address
+                </label>
                 <input
                   id="email"
                   type="email"
@@ -90,8 +93,17 @@ export default function ForgotPassword() {
                   required
                 />
               </div>
-              {err && <p className="error-text" role="alert">{err}</p>}
-              <button type="submit" className="btn btn-primary btn-block" disabled={loading} style={{ marginTop: '24px' }}>
+              {err && (
+                <p className="error-text" role="alert">
+                  {err}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={loading}
+                style={{ marginTop: '24px' }}
+              >
                 {loading ? 'Sending...' : 'Send OTP'}
               </button>
             </form>
@@ -100,10 +112,14 @@ export default function ForgotPassword() {
 
         {step === 'verify_otp' && (
           <>
-            <p className="auth-subtitle">We've sent a 6-digit code to <strong>{email}</strong>.</p>
+            <p className="auth-subtitle">
+              We've sent a 6-digit code to <strong>{email}</strong>.
+            </p>
             <form onSubmit={handleVerifyOtp}>
               <div className="form-group">
-                <label className="label" htmlFor="otp">Verification Code</label>
+                <label className="label" htmlFor="otp">
+                  Verification Code
+                </label>
                 <input
                   id="otp"
                   type="text"
@@ -114,12 +130,30 @@ export default function ForgotPassword() {
                   onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
                   autoFocus
                   required
-                  style={{ letterSpacing: '0.5em', textAlign: 'center', fontSize: '1.2rem', fontWeight: 'bold' }}
+                  style={{
+                    letterSpacing: '0.5em',
+                    textAlign: 'center',
+                    fontSize: '1.2rem',
+                    fontWeight: 'bold',
+                  }}
                 />
               </div>
-              {err && <p className="error-text" role="alert">{err}</p>}
-              {msg && <p className="success-text" style={{ color: 'var(--income)', fontSize: '0.875rem' }}>{msg}</p>}
-              <button type="submit" className="btn btn-primary btn-block" disabled={loading} style={{ marginTop: '24px' }}>
+              {err && (
+                <p className="error-text" role="alert">
+                  {err}
+                </p>
+              )}
+              {msg && (
+                <p className="success-text" style={{ color: 'var(--income)', fontSize: '0.875rem' }}>
+                  {msg}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={loading}
+                style={{ marginTop: '24px' }}
+              >
                 {loading ? 'Verifying...' : 'Verify Code'}
               </button>
             </form>
@@ -131,10 +165,11 @@ export default function ForgotPassword() {
             <p className="auth-subtitle">Code verified! Create a new password.</p>
             <form onSubmit={handleResetPassword}>
               <div className="form-group">
-                <label className="label" htmlFor="newPassword">New Password</label>
-                <input
+                <label className="label" htmlFor="newPassword">
+                  New Password
+                </label>
+                <PasswordInput
                   id="newPassword"
-                  type="password"
                   className="input"
                   placeholder="At least 6 characters"
                   value={newPassword}
@@ -143,8 +178,17 @@ export default function ForgotPassword() {
                   required
                 />
               </div>
-              {err && <p className="error-text" role="alert">{err}</p>}
-              <button type="submit" className="btn btn-primary btn-block" disabled={loading} style={{ marginTop: '24px' }}>
+              {err && (
+                <p className="error-text" role="alert">
+                  {err}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={loading}
+                style={{ marginTop: '24px' }}
+              >
                 {loading ? 'Saving...' : 'Reset Password'}
               </button>
             </form>
@@ -152,7 +196,12 @@ export default function ForgotPassword() {
         )}
 
         <div className="auth-footer" style={{ marginTop: '32px' }}>
-          <p>Remember your password? <Link to="/login" className="auth-link">Log in</Link></p>
+          <p>
+            Remember your password?{' '}
+            <Link to="/login" className="auth-link">
+              Log in
+            </Link>
+          </p>
         </div>
       </div>
     </div>

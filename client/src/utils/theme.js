@@ -8,7 +8,7 @@ export function getStoredTheme() {
   } catch {
     /* ignore */
   }
-  return 'dark';
+  return 'light';
 }
 
 /** @param {'light' | 'dark'} theme */
@@ -22,7 +22,7 @@ export function applyTheme(theme) {
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0b0f19');
+    meta.setAttribute('content', theme === 'light' ? '#f4f7fe' : '#0c1427');
   }
 }
 

@@ -1,149 +1,52 @@
+import { useQuickAdd } from '../context/QuickAddContext.jsx';
+import { duplicateOptions } from '../utils/review.js';
+import { Copy, Pencil, Trash2, CloudUpload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import SwipeableRow from './SwipeableRow.jsx';
 import { usePrivacy } from '../context/PrivacyContext.jsx';
 import { formatTxTime } from '../utils/format.js';
 
+import { formatActivityDayLabel, toLocalDateKey } from '../utils/dates.js';
+import {
+  ArrowLeftRight,
+  Banknote,
+  Bus,
+  Clapperboard,
+  CreditCard,
+  HandCoins,
+  HeartPulse,
+  Plane,
+  ReceiptText,
+  ShoppingBag,
+  Utensils,
+  Wallet,
+} from 'lucide-react';
+
+const categories = {
+  food: [Utensils, 'orange'],
+  shopping: [ShoppingBag, 'lavender'],
+  transport: [Bus, 'blue'],
+  travel: [Plane, 'blue'],
+  bills: [ReceiptText, 'yellow'],
+  health: [HeartPulse, 'rose'],
+  entertainment: [Clapperboard, 'lavender'],
+  debt: [HandCoins, 'yellow'],
+};
 export function TxRowIcon({ category, type }) {
-  const cat = (category || '').toLowerCase();
-
-  if (type === 'transfer') {
-    return (
-      <div className="tx-glyph tx-glyph--transfer" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 3L21 7L17 11" />
-          <path d="M21 7H3" />
-          <path d="M7 21L3 17L7 13" />
-          <path d="M3 17H21" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (type === 'credit_payment') {
-    return (
-      <div className="tx-glyph tx-glyph--payment" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="5" width="20" height="14" rx="2" />
-          <line x1="2" y1="10" x2="22" y2="10" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (type === 'balance_update') {
-    return (
-      <div className="tx-glyph tx-glyph--neutral" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M8 12h8" />
-          <path d="M12 8v8" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (type === 'income' || cat.includes('salary') || cat.includes('bonus')) {
-    return (
-      <div className="tx-glyph tx-glyph--income" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 19V5" />
-          <path d="M5 12l7-7 7 7" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (
-    cat.includes('food') ||
-    cat.includes('drink') ||
-    cat.includes('eat') ||
-    cat.includes('restaurant') ||
-    cat.includes('cafe') ||
-    cat.includes('coffee') ||
-    cat.includes('lunch') ||
-    cat.includes('dinner')
-  ) {
-    return (
-      <div className="tx-glyph tx-glyph--expense" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
-          <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
-          <line x1="6" y1="2" x2="6" y2="5" />
-          <line x1="10" y1="2" x2="10" y2="5" />
-          <line x1="14" y1="2" x2="14" y2="5" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (
-    cat.includes('transport') ||
-    cat.includes('travel') ||
-    cat.includes('uber') ||
-    cat.includes('ola') ||
-    cat.includes('car') ||
-    cat.includes('fuel') ||
-    cat.includes('taxi') ||
-    cat.includes('auto')
-  ) {
-    return (
-      <div className="tx-glyph tx-glyph--expense" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="11" width="18" height="7" rx="2" />
-          <path d="M5 11l2-5h10l2 5" />
-          <circle cx="7.5" cy="15.5" r="1.5" />
-          <circle cx="16.5" cy="15.5" r="1.5" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (
-    cat.includes('shop') ||
-    cat.includes('cloth') ||
-    cat.includes('store') ||
-    cat.includes('amazon') ||
-    cat.includes('grocer')
-  ) {
-    return (
-      <div className="tx-glyph tx-glyph--expense" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <path d="M16 10a4 4 0 0 1-8 0" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (
-    cat.includes('bill') ||
-    cat.includes('rent') ||
-    cat.includes('util') ||
-    cat.includes('recharge') ||
-    cat.includes('elect') ||
-    cat.includes('wifi')
-  ) {
-    return (
-      <div className="tx-glyph tx-glyph--expense" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="16" y1="13" x2="8" y2="13" />
-          <line x1="16" y1="17" x2="8" y2="17" />
-        </svg>
-      </div>
-    );
-  }
-
+  const [Icon, color] =
+    type === 'income'
+      ? [Banknote, 'income']
+      : type === 'transfer'
+        ? [ArrowLeftRight, 'blue']
+        : type === 'credit_payment'
+          ? [CreditCard, 'lavender']
+          : Object.hasOwn(categories, category?.toLowerCase())
+            ? categories[category.toLowerCase()]
+            : [Wallet, 'neutral'];
   return (
-    <div className="tx-glyph tx-glyph--neutral" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <line x1="12" y1="8" x2="12" y2="12" />
-        <line x1="12" y1="16" x2="12.01" y2="16" />
-      </svg>
-    </div>
+    <i className={'tx-glyph tx-glyph--' + color} aria-hidden="true">
+      <Icon size={18} />
+    </i>
   );
 }
 
@@ -197,8 +100,10 @@ export function getTxDisplay(tx, accountsById = {}) {
   };
 }
 
-export default function TransactionRow({ tx, accountsById, onEdit, onDelete }) {
-  const { formatPrivacyMoney } = usePrivacy();
+export default function TransactionRow({ tx, accountsById, onEdit, onDelete, showDate = false }) {
+  const { formatPrivacyMoney, amountsHidden } = usePrivacy();
+  const { openQuickAdd } = useQuickAdd();
+  const copy = amountsHidden ? null : duplicateOptions(tx, accountsById);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const display = getTxDisplay(tx, accountsById);
@@ -220,13 +125,18 @@ export default function TransactionRow({ tx, accountsById, onEdit, onDelete }) {
 
   return (
     <li className={`ledger-item ${menuOpen ? 'ledger-item--menu-open' : ''}`}>
-      <SwipeableRow onEdit={() => onEdit?.(tx)} onDelete={() => onDelete?.(tx)}>
+      <SwipeableRow
+        onCopy={copy ? () => openQuickAdd(copy) : null}
+        onEdit={() => onEdit?.(tx)}
+        onDelete={() => onDelete?.(tx)}
+      >
         <div
           role="button"
           tabIndex={0}
           className="ledger-row"
           onClick={() => onEdit?.(tx)}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               onEdit?.(tx);
@@ -240,7 +150,7 @@ export default function TransactionRow({ tx, accountsById, onEdit, onDelete }) {
               {display.title}
               {tx.pendingSync && (
                 <span className="sync-chip-mini" title="Saved on device, waiting to sync">
-                  ⏳
+                  <CloudUpload size={15} aria-label="Waiting to sync" />
                 </span>
               )}
             </span>
@@ -251,12 +161,20 @@ export default function TransactionRow({ tx, accountsById, onEdit, onDelete }) {
             <span className={`ledger-row-amt ${display.amountClass}`}>
               {formatPrivacyMoney(display.absAmount, { prefix: display.prefix, abs: true })}
             </span>
-            <span className="ledger-row-time">{display.timeLabel}</span>
+            <span className="ledger-row-time">
+              {showDate ? formatActivityDayLabel(toLocalDateKey(tx.date)) : display.timeLabel}
+            </span>
           </div>
 
           <div
             className="ledger-row-menu-wrap"
             ref={menuRef}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setMenuOpen(false);
+                menuRef.current?.querySelector('button')?.focus();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
           >
@@ -283,8 +201,21 @@ export default function TransactionRow({ tx, accountsById, onEdit, onDelete }) {
                     onEdit?.(tx);
                   }}
                 >
-                  Edit
+                  <Pencil size={15} /> Edit
                 </button>
+                {copy && (
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      openQuickAdd(copy);
+                    }}
+                  >
+                    <Copy size={15} />
+                    Duplicate
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -294,7 +225,7 @@ export default function TransactionRow({ tx, accountsById, onEdit, onDelete }) {
                     onDelete?.(tx);
                   }}
                 >
-                  Delete
+                  <Trash2 size={15} /> Delete
                 </button>
               </div>
             )}

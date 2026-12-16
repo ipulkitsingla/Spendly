@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
 
-const REVEAL = 148;
-const SNAP = REVEAL * 0.45;
-
-/** Swipe left (touch) to reveal Edit / Delete. Tap row to open editor. */
-export default function SwipeableRow({ children, onEdit, onDelete }) {
+/** Swipe left to reveal available actions. CSS handles vertical scrolling. Tap row to open editor. */
+export default function SwipeableRow({ children, onEdit, onDelete, onCopy }) {
+  const REVEAL = onCopy ? 210 : 148;
+  const SNAP = REVEAL * 0.4;
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const live = useRef(0);
@@ -48,7 +47,6 @@ export default function SwipeableRow({ children, onEdit, onDelete }) {
       }
     }
     if (!drag.current.horizontal) return;
-    if (e.cancelable) e.preventDefault();
     const next = Math.min(0, Math.max(-REVEAL, drag.current.startOff + dx));
     live.current = next;
     setOffset(next);
@@ -77,8 +75,31 @@ export default function SwipeableRow({ children, onEdit, onDelete }) {
 
   return (
     <div className={`swipe-row-wrap${revealed ? ' swipe-row-wrap--open' : ''}`}>
-      <div className="swipe-row-actions">
-        <button type="button" className="swipe-act swipe-act-edit" onClick={() => { close(); onEdit?.(); }}>
+      <div
+        className="swipe-row-actions"
+        aria-hidden={!revealed}
+        style={{ visibility: revealed ? 'visible' : 'hidden' }}
+      >
+        {onCopy && (
+          <button
+            type="button"
+            className="swipe-act swipe-copy"
+            onClick={() => {
+              close();
+              onCopy();
+            }}
+          >
+            Copy
+          </button>
+        )}
+        <button
+          type="button"
+          className="swipe-act swipe-act-edit"
+          onClick={() => {
+            close();
+            onEdit?.();
+          }}
+        >
           Edit
         </button>
         <button

@@ -67,6 +67,7 @@ export default function QuickAddSheet() {
   const [recentCats, setRecentCats] = useState(() => readRecentCategories());
   const [showAllCats, setShowAllCats] = useState(false);
 
+  const [preparing, setPreparing] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const amountRef = useRef(null);
@@ -78,8 +79,9 @@ export default function QuickAddSheet() {
     const initMode = sheetConfig.mode === 'pending' ? 'expense' : sheetConfig.mode || 'expense';
     setMode(initMode);
     setAmount(sheetConfig.defaultAmount || '');
-    setDate(toLocalDateKey());
-    setNote('');
+    setPreparing(true);
+    setDate(sheetConfig.date || toLocalDateKey());
+    setNote(sheetConfig.defaultNote || '');
     setPersonName(sheetConfig.defaultPerson || '');
     setPendingOnly(sheetConfig.mode === 'pending');
     setErr('');
@@ -103,18 +105,24 @@ export default function QuickAddSheet() {
       const nonCredit = accList.filter((a) => a.type !== 'credit');
       const fallbackAcc = nonCredit[0]?._id || accList[0]?._id || '';
       const validLast = accList.some((a) => String(a._id) === String(lastId)) ? lastId : fallbackAcc;
-      setAccountId(validLast);
+      setPreparing(false);
+      const available = (id) => accList.some((a) => String(a._id) === String(id));
+      const requested = sheetConfig.accountId;
+      setAccountId(requested ? (available(requested) ? requested : '') : validLast);
+      if (requested && !available(requested)) setErr('Select an available account.');
 
       const defaultFrom =
         sheetConfig.fromAccountId ||
-        (nonCredit.some((a) => String(a._id) === String(validLast)) ? validLast : nonCredit[0]?._id || accList[0]?._id || '');
+        (nonCredit.some((a) => String(a._id) === String(validLast))
+          ? validLast
+          : nonCredit[0]?._id || accList[0]?._id || '');
       const defaultTo =
         sheetConfig.toAccountId ||
         accList.find((a) => String(a._id) !== String(defaultFrom))?._id ||
         accList[0]?._id ||
         '';
-      setFromId(defaultFrom);
-      setToId(defaultTo);
+      setFromId(available(defaultFrom) ? defaultFrom : '');
+      setToId(available(defaultTo) ? defaultTo : '');
 
       if (sheetConfig.mode === 'pending') {
         setCategory('Debt');
@@ -152,7 +160,7 @@ export default function QuickAddSheet() {
     for (const n of names) {
       if (!chosen.includes(n)) chosen.push(n);
     }
-    if (category && !chosen.includes(category)) chosen.unshift(category);
+    if (category && !chosen.slice(0, 5).includes(category)) chosen.unshift(category);
     return chosen.slice(0, 5);
   }, [categories, recentCats, category]);
 
@@ -216,6 +224,7 @@ export default function QuickAddSheet() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErr('');
+    if (preparing || busy) return;
     const num = Number(amount);
     if (amount.trim() === '' || Number.isNaN(num) || num <= 0) {
       setErr('Enter an amount greater than 0');
@@ -223,6 +232,10 @@ export default function QuickAddSheet() {
       return;
     }
 
+    if (!date || Number.isNaN(new Date(date + 'T12:00:00').getTime())) {
+      setErr('Choose a valid date.');
+      return;
+    }
     const todayLocal = toLocalDateKey();
     const finalDate =
       date === todayLocal ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
@@ -249,7 +262,7 @@ export default function QuickAddSheet() {
           ? 'Saved on this device · Waiting to sync'
           : `Saved pending debt for ${personName.trim()}`;
       } else if (mode === 'transfer') {
-        if (!fromId || !toId || fromId === toId) {
+        if (!fromAccount || !toAccount || fromId === toId) {
           setErr('Choose two different accounts');
           setBusy(false);
           return;
@@ -271,7 +284,7 @@ export default function QuickAddSheet() {
             ? `Saved card payment to ${toAccount?.name || 'Card'}`
             : `Saved transfer · ${fromAccount?.name || 'From'} → ${toAccount?.name || 'To'}`;
       } else {
-        if (!accountId) {
+        if (!accountId || !selectedAccount) {
           setErr('Select an account');
           setBusy(false);
           return;
@@ -333,6 +346,9 @@ export default function QuickAddSheet() {
           <span />
         </div>
 
+        {sheetConfig.duplicate && (
+          <p className="copy-hint">New copy for today. Review the details before saving.</p>
+        )}
         {/* Segmented mode tabs */}
         <div className="sheet-header-row">
           <div className="sheet-mode-tabs" role="tablist" aria-label="Transaction type">
@@ -408,6 +424,7 @@ export default function QuickAddSheet() {
                         key={acc._id}
                         type="button"
                         className={`sheet-chip ${active ? 'active' : ''}`}
+                        aria-pressed={active}
                         onClick={() => setAccountId(String(acc._id))}
                       >
                         {acc.name}
@@ -423,6 +440,7 @@ export default function QuickAddSheet() {
                 <span className="sheet-section-label">From</span>
                 <select
                   className="input sheet-compact-select"
+                  aria-label="From account"
                   value={fromId}
                   onChange={(e) => setFromId(e.target.value)}
                 >
@@ -443,6 +461,7 @@ export default function QuickAddSheet() {
                 </div>
                 <select
                   className="input sheet-compact-select"
+                  aria-label="To account"
                   value={toId}
                   onChange={(e) => setToId(e.target.value)}
                 >
@@ -472,19 +491,22 @@ export default function QuickAddSheet() {
                 )}
               </div>
               <div className="sheet-chips-row">
-                {(showAllCats ? categories.map((c) => c.name) : orderedQuickCategories).map((catName) => {
-                  const active = category === catName;
-                  return (
-                    <button
-                      key={catName}
-                      type="button"
-                      className={`sheet-chip ${active ? 'active' : ''}`}
-                      onClick={() => setCategory(catName)}
-                    >
-                      {catName}
-                    </button>
-                  );
-                })}
+                {(showAllCats ? categories.map((c) => c.name) : orderedQuickCategories).map(
+                  (catName) => {
+                    const active = category === catName;
+                    return (
+                      <button
+                        key={catName}
+                        type="button"
+                        className={`sheet-chip ${active ? 'active' : ''}`}
+                        aria-pressed={active}
+                        onClick={() => setCategory(catName)}
+                      >
+                        {catName}
+                      </button>
+                    );
+                  },
+                )}
               </div>
             </div>
           )}
@@ -555,7 +577,11 @@ export default function QuickAddSheet() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary sheet-submit-btn" disabled={busy}>
+          <button
+            type="submit"
+            className="btn btn-primary sheet-submit-btn"
+            disabled={busy || preparing}
+          >
             {busy ? 'Saving…' : submitLabel}
           </button>
         </form>

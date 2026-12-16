@@ -1,3 +1,4 @@
+import { Wifi as Contactless, CreditCard } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -8,7 +9,7 @@ import HeaderActions from '../components/HeaderActions.jsx';
 
 export default function AccountsPage() {
   const navigate = useNavigate();
-  const { formatPrivacyMoney } = usePrivacy();
+  const { formatPrivacyMoney, formatHeroMoney, amountsHidden } = usePrivacy();
   const { openQuickAdd } = useQuickAdd();
 
   const [accounts, setAccounts] = useState([]);
@@ -61,15 +62,15 @@ export default function AccountsPage() {
 
   const totalAssets = useMemo(
     () => liquidAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
-    [liquidAccounts]
+    [liquidAccounts],
   );
   const totalLiabilities = useMemo(
     () =>
       creditCards.reduce(
         (sum, a) => sum + (Number(a.billedAmount) || 0) + (Number(a.unbilledAmount) || 0),
-        0
+        0,
       ),
-    [creditCards]
+    [creditCards],
   );
   const netWorth = totalAssets - totalLiabilities;
 
@@ -112,7 +113,11 @@ export default function AccountsPage() {
   };
 
   const remove = async (id) => {
-    if (!window.confirm('Delete this account? Only accounts with zero balance and no history can be deleted.')) {
+    if (
+      !window.confirm(
+        'Delete this account? Only accounts with zero balance and no history can be deleted.',
+      )
+    ) {
       return;
     }
     setErr('');
@@ -187,14 +192,18 @@ export default function AccountsPage() {
     <div className="page-container">
       <header className="top-bar">
         <h1 className="page-title">Accounts</h1>
+        <a className="btn btn-ghost jump" href="#new-acc-form">
+          + New account
+        </a>
         <HeaderActions />
       </header>
 
       <section className="balance-card balance-card--compact">
         <span className="balance-card-label">Net worth today</span>
-        <div className="balance-card-amount">{formatPrivacyMoney(netWorth)}</div>
+        <div className="balance-card-amount">{formatHeroMoney(netWorth)}</div>
         <p className="balance-formula-line">
-          Money you have {formatPrivacyMoney(totalAssets)} − Card dues {formatPrivacyMoney(totalLiabilities)}
+          Cash &amp; bank {formatPrivacyMoney(totalAssets)} − Card dues{' '}
+          {formatPrivacyMoney(totalLiabilities)}
         </p>
       </section>
 
@@ -204,7 +213,7 @@ export default function AccountsPage() {
       <section className="accounts-section">
         <div className="section-head-row">
           <div>
-            <h2>Money you have</h2>
+            <h2>Cash &amp; bank</h2>
             <p className="section-sub">Available balances across cash and bank accounts</p>
           </div>
           <strong className="section-total type-income">{formatPrivacyMoney(totalAssets)}</strong>
@@ -215,8 +224,10 @@ export default function AccountsPage() {
         ) : (
           <div className="accounts-stack">
             {liquidAccounts.map((a) => (
-              <div key={a._id} className="card account-card">
+              <div key={a._id} className={'card account-card bank-' + a.type}>
                 <div className="account-card-top">
+                  <div className="chip-art" aria-hidden="true" />
+                  <Contactless className="contactless" size={24} />
                   <div className="account-card-meta">
                     {editing === a._id ? (
                       <input
@@ -230,7 +241,10 @@ export default function AccountsPage() {
                     ) : (
                       <h3 className="account-card-name">{a.name}</h3>
                     )}
-                    <span className="account-type-pill">{a.type}</span>
+                    <span className="account-type-pill">
+                      {{ custom: 'Account', online: 'Bank', cash: 'Cash', card: 'Card' }[a.type] ||
+                        a.type}
+                    </span>
                   </div>
 
                   <div className="account-card-balance">
@@ -247,11 +261,7 @@ export default function AccountsPage() {
                   >
                     Transactions
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    onClick={() => openAdjust(a)}
-                  >
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => openAdjust(a)}>
                     Adjust balance
                   </button>
                   <div className="account-more-wrap" onClick={(e) => e.stopPropagation()}>
@@ -321,6 +331,8 @@ export default function AccountsPage() {
               return (
                 <div key={a._id} className="card account-card credit-card-item">
                   <div className="account-card-top">
+                    <div className="chip-art" aria-hidden="true" />
+                    <Contactless className="contactless" size={24} />
                     <div className="account-card-meta">
                       {editing === a._id ? (
                         <input
@@ -347,30 +359,41 @@ export default function AccountsPage() {
                     </div>
                   </div>
 
-                  <div className="credit-stats-grid">
-                    <div className="credit-stat-box">
-                      <span>Billed</span>
-                      <strong>{formatPrivacyMoney(billed)}</strong>
+                  <div className="credit-info">
+                    <div className="credit-stats-grid">
+                      <div className="credit-stat-box">
+                        <span>Billed</span>
+                        <strong>{formatPrivacyMoney(billed)}</strong>
+                      </div>
+                      <div className="credit-stat-box">
+                        <span>Unbilled</span>
+                        <strong>{formatPrivacyMoney(unbilled)}</strong>
+                      </div>
+                      <div className="credit-stat-box">
+                        <span>Credit limit</span>
+                        <strong>{limit > 0 ? formatPrivacyMoney(limit) : 'Not set'}</strong>
+                      </div>
                     </div>
-                    <div className="credit-stat-box">
-                      <span>Unbilled</span>
-                      <strong>{formatPrivacyMoney(unbilled)}</strong>
-                    </div>
-                    <div className="credit-stat-box">
-                      <span>Credit limit</span>
-                      <strong>{limit > 0 ? formatPrivacyMoney(limit) : 'Not set'}</strong>
-                    </div>
+
+                    {!amountsHidden && limit > 0 && (
+                      <div className="credit-usage">
+                        <span>Credit used</span>
+                        <strong>{Number(((used / limit) * 100).toFixed(1))}%</strong>
+                        <div className="budget-track">
+                          <div
+                            className={`budget-fill ${progress > 80 ? 'over' : ''}`}
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {a.billingDate && (
+                      <small className="cycle">
+                        <CreditCard size={15} /> Statement on the {formatOrdinalDay(a.billingDate)} · Due
+                        on the {formatOrdinalDay(a.dueDate)}
+                      </small>
+                    )}
                   </div>
-
-                  {limit > 0 && (
-                    <div className="budget-track" style={{ marginTop: 10 }}>
-                      <div
-                        className={`budget-fill ${progress > 80 ? 'over' : ''}`}
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-                  )}
-
                   <div className="account-card-actions">
                     <button
                       type="button"
@@ -379,7 +402,7 @@ export default function AccountsPage() {
                         openQuickAdd({
                           mode: 'transfer',
                           toAccountId: String(a._id),
-                          defaultAmount: billed > 0 ? billed : used > 0 ? used : '',
+                          defaultAmount: amountsHidden ? '' : billed > 0 ? billed : used > 0 ? used : '',
                         })
                       }
                     >
@@ -539,7 +562,11 @@ export default function AccountsPage() {
 
       {/* BALANCE RECONCILIATION MODAL */}
       {adjusting && (
-        <div className="modal-backdrop" role="presentation" onClick={() => !adjustBusy && setAdjusting(null)}>
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => !adjustBusy && setAdjusting(null)}
+        >
           <div className="modal" role="dialog" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ margin: 0 }}>Adjust balance</h2>
@@ -548,7 +575,8 @@ export default function AccountsPage() {
               </button>
             </div>
             <p className="modal-sub-note">
-              Reconcile <strong>{adjusting.name}</strong> (currently {formatPrivacyMoney(adjusting.balance)}).
+              Reconcile <strong>{adjusting.name}</strong> (currently{' '}
+              {formatPrivacyMoney(adjusting.balance)}).
             </p>
             <form onSubmit={submitAdjust}>
               <div className="field">
@@ -582,7 +610,12 @@ export default function AccountsPage() {
                 />
               </div>
               <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" disabled={adjustBusy} onClick={() => setAdjusting(null)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={adjustBusy}
+                  onClick={() => setAdjusting(null)}
+                >
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={adjustBusy}>

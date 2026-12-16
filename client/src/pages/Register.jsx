@@ -1,3 +1,4 @@
+import PasswordInput from '../components/PasswordInput.jsx';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -29,12 +30,10 @@ export default function Register() {
     <div className="auth-screen">
       <div className="brand">
         <h1>Join Spendly</h1>
-        <p>Start tracking in seconds</p>
+        <p>Create your personal money tracker.</p>
       </div>
       <form onSubmit={submit} className="card" method="post" action="/register">
-        {err && (
-          <p style={{ color: 'var(--expense)', marginTop: 0, fontSize: '0.9rem' }}>{err}</p>
-        )}
+        {err && <p style={{ color: 'var(--expense)', marginTop: 0, fontSize: '0.9rem' }}>{err}</p>}
         <div className="field">
           <label className="label" htmlFor="register-name">
             Name
@@ -72,11 +71,10 @@ export default function Register() {
           <label className="label" htmlFor="register-password">
             Password
           </label>
-          <input
+          <PasswordInput
             id="register-password"
             name="password"
             className="input"
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"

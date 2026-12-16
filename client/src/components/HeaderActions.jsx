@@ -1,52 +1,39 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { Calculator, Plus, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useQuickAdd } from '../context/QuickAddContext.jsx';
 
-export default function HeaderActions({ showCalc = true }) {
-  const navigate = useNavigate();
+export default function HeaderActions() {
   const { user } = useAuth();
-  const initial = (user?.name || user?.email || 'U').trim().charAt(0).toUpperCase();
-
+  const { openQuickAdd } = useQuickAdd();
+  const { pathname } = useLocation();
+  const debt = pathname === '/pending';
   return (
     <div className="header-actions-cluster">
       <button
         type="button"
-        className="header-icon-btn"
-        aria-label="Search transactions"
-        title="Search"
-        onClick={() => navigate('/search')}
+        className="btn btn-primary add-main"
+        onClick={() =>
+          openQuickAdd(debt ? { mode: 'pending', defaultCategory: 'Debt' } : { mode: 'expense' })
+        }
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
+        <Plus size={19} /> {debt ? 'Add debt' : 'Add transaction'}
       </button>
-
-      {showCalc && (
-        <button
-          type="button"
-          className="header-icon-btn"
-          aria-label="Toggle calculator"
-          title="Calculator"
-          onClick={() => window.dispatchEvent(new CustomEvent('spendly-toggle-calc'))}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="4" y="2" width="16" height="20" rx="2" />
-            <line x1="8" y1="6" x2="16" y2="6" />
-            <line x1="16" y1="14" x2="16" y2="18" />
-            <path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01" />
-          </svg>
-        </button>
+      {pathname !== '/search' && (
+        <Link to="/search" className="header-icon-btn" aria-label="Search transactions">
+          <Search size={19} />
+        </Link>
       )}
-
       <button
-        type="button"
-        className="header-avatar-btn"
-        aria-label="Profile and settings"
-        title="Profile"
-        onClick={() => navigate('/profile')}
+        className="header-icon-btn"
+        aria-label="Toggle calculator"
+        onClick={() => window.dispatchEvent(new CustomEvent('spendly-toggle-calc'))}
       >
-        <span>{initial}</span>
+        <Calculator size={18} />
       </button>
+      <Link to="/profile" className="avatar" aria-label="Profile and settings">
+        {(user.name || user.email).trim().slice(0, 1).toUpperCase()}
+      </Link>
     </div>
   );
 }

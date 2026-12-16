@@ -1,0 +1,75 @@
+@font-face {
+  font-family: 'DM Sans';
+  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --bg: #f4f7fe;
+  --surface: #fff;
+  --surface-2: #f0f5fd;
+  --text: #101e3c;
+  --muted: #5f6e89;
+  --border: #e0e7f3;
+  --divider: #eaf0f8;
+  --accent: #1b52d9;
+  --action: #225bea;
+  --accent-hover: #1546ca;
+  --accent-soft: #e8f0ff;
+  --accent-border: #83b2ff;
+  --primary: var(--accent);
+  --income: #1d5ac9;
+  --income-soft: #e6f1ff;
+  --expense: #c1492e;
+  --expense-soft: #ffeedf;
+  --pending: #94650d;
+  --pending-soft: #fff2cd;
+  --radius: 19px;
+  --radius-sm: 11px;
+  --gap: clamp(16px, 1.5vw, 24px);
+  --inset: clamp(19px, 1.7vw, 27px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-h: 68px;
+  --rail: clamp(211px, 17.2vw, 265px);
+  --shadow: 0 4px 12px #21477a07, 0 1px 2px #21367a06;
+  --display: Manrope, 'DM Sans', sans-serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0c1427;
+  --surface: #141f38;
+  --surface-2: #1e2d4c;
+  --text: #f0f6ff;
+  --muted: #afbddb;
+  --border: #293c60;
+  --divider: #263658;
+  --accent: #90baff;
+  --action: #295ee4;
+  --accent-hover: #346ef7;
+  --accent-soft: #1e3a70;
+  --accent-border: #518de6;
+  --income: #8ac5ff;
+  --income-soft: #17345a;
+  --expense: #ff9f84;
+  --expense-soft: #482d27;
+  --pending: #f5cd79;
+  --pending-soft: #423820;
+}
+@media (max-width: 700px) {
+  :root {
+    --radius: 16px;
+    --inset: 16px;
+    --gap: 13px;
+  }
+}

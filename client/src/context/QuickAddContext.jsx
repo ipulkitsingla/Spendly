@@ -8,6 +8,10 @@ export function QuickAddProvider({ children }) {
 
   const openQuickAdd = useCallback((options = {}) => {
     setSheetConfig({
+      accountId: options.accountId || '',
+      date: options.date || '',
+      defaultNote: options.defaultNote || '',
+      duplicate: Boolean(options.duplicate),
       mode: options.mode || 'expense',
       toAccountId: options.toAccountId || '',
       fromAccountId: options.fromAccountId || '',

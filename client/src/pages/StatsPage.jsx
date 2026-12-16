@@ -14,25 +14,10 @@ import {
 } from 'recharts';
 import { api } from '../api.js';
 import { usePrivacy } from '../context/PrivacyContext.jsx';
-import {
-  endOfMonth,
-  endOfYear,
-  formatMediumDate,
-  startOfMonth,
-  startOfYear,
-} from '../utils/dates.js';
+import { endOfMonth, endOfYear, formatMediumDate, startOfMonth, startOfYear } from '../utils/dates.js';
 import HeaderActions from '../components/HeaderActions.jsx';
 
-const COLORS = [
-  '#4f46e5',
-  '#0ea5e9',
-  '#14b8a6',
-  '#f59e0b',
-  '#ec4899',
-  '#8b5cf6',
-  '#64748b',
-  '#ef4444',
-];
+import { palette as COLORS, flowColors, spendingSlices, axisAmount } from '../utils/overview.js';
 
 function rangeForPreset(preset, anchor = new Date()) {
   const now = new Date(anchor);
@@ -91,11 +76,12 @@ export default function StatsPage() {
 
   const pieData = useMemo(() => {
     if (!summary?.byCategory?.length) return [];
-    return summary.byCategory
+    const entries = summary.byCategory
       .filter((c) => c.expense > 0)
       .map((c) => ({ name: c.name, value: c.expense }))
       .sort((a, b) => b.value - a.value)
-      .slice(0, 8);
+      .map(({ name, value }) => [name, value]);
+    return spendingSlices(entries, 8).map(([name, value]) => ({ name, value }));
   }, [summary]);
 
   const topCategory = pieData[0] || null;
@@ -123,7 +109,7 @@ export default function StatsPage() {
   return (
     <div className="page-container">
       <header className="top-bar">
-        <h1 className="page-title">Stats</h1>
+        <h1 className="page-title">Analytics</h1>
         <HeaderActions />
       </header>
 
@@ -159,7 +145,9 @@ export default function StatsPage() {
         </div>
         <div className="card stat-card">
           <span className="label">Spent</span>
-          <strong className="value type-expense">{formatPrivacyMoney(summary?.totalExpense || 0)}</strong>
+          <strong className="value type-expense">
+            {formatPrivacyMoney(summary?.totalExpense || 0)}
+          </strong>
         </div>
         <div className="card stat-card">
           <span className="label">Net flow</span>
@@ -184,94 +172,109 @@ export default function StatsPage() {
         </div>
       </div>
 
-      <div className="charts-grid">
-        <div className="card chart-card">
-          <div className="chart-header">
-            <strong>Where your money went</strong>
-            <span className="sub">Spending by category</span>
+      {isMasked ? (
+        <p className="empty">Charts hidden in privacy mode.</p>
+      ) : (
+        <div className="charts-grid">
+          <div className="card chart-card">
+            <div className="chart-header">
+              <strong>Where your money went</strong>
+              <span className="sub">Spending by category</span>
+            </div>
+            {pieData.length === 0 ? (
+              <p className="empty">No expense data in this range.</p>
+            ) : (
+              <>
+                <div className="chart-wrapper">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={pieData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius="62%"
+                        outerRadius="88%"
+                        paddingAngle={4}
+                        stroke="none"
+                      >
+                        {pieData.map((_, i) => (
+                          <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip content={renderTooltip} />
+                      <Legend
+                        verticalAlign="bottom"
+                        height={74}
+                        iconType="circle"
+                        formatter={(name, entry) =>
+                          isMasked
+                            ? `${name}`
+                            : `${name} (${formatPrivacyMoney(entry?.payload?.value || 0)})`
+                        }
+                        wrapperStyle={{ fontSize: 11, color: 'var(--muted)' }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </>
+            )}
           </div>
-          {pieData.length === 0 ? (
-            <p className="empty">No expense data in this range.</p>
-          ) : (
-            <>
+
+          <div className="card chart-card">
+            <div className="chart-header">
+              <strong>Income vs spending trend</strong>
+              <span className="sub">{preset === 'yearly' ? 'Monthly totals' : 'Daily totals'}</span>
+            </div>
+            {series.length === 0 ? (
+              <p className="empty">No trend data in this range.</p>
+            ) : (
               <div className="chart-wrapper">
                 <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius="62%"
-                      outerRadius="88%"
-                      paddingAngle={4}
-                      stroke="none"
-                    >
-                      {pieData.map((_, i) => (
-                        <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip content={renderTooltip} />
-                    <Legend
-                      verticalAlign="bottom"
-                      height={36}
-                      iconType="circle"
-                      formatter={(name, entry) =>
-                        isMasked
-                          ? `${name}`
-                          : `${name} (${formatPrivacyMoney(entry?.payload?.value || 0)})`
+                  <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
+                    <XAxis
+                      dataKey="period"
+                      tickFormatter={(value) =>
+                        new Date(
+                          value + (value.length === 7 ? '-01' : '') + 'T12:00:00',
+                        ).toLocaleDateString('en-GB', {
+                          month: 'short',
+                          day: value.length === 7 ? undefined : 'numeric',
+                        })
                       }
-                      wrapperStyle={{ fontSize: 11, color: 'var(--muted)' }}
+                      tick={{ fontSize: 11, fill: 'var(--muted)' }}
                     />
-                  </PieChart>
+                    <YAxis
+                      tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                      width={54}
+                      tickFormatter={axisAmount}
+                    />
+                    <Tooltip content={renderTooltip} />
+                    <Area
+                      type="monotone"
+                      dataKey="income"
+                      name="Income"
+                      stroke={flowColors[0]}
+                      fill={flowColors[0]}
+                      fillOpacity={0.14}
+                      strokeWidth={2}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="expense"
+                      name="Spent"
+                      stroke={flowColors[1]}
+                      fill={flowColors[1]}
+                      fillOpacity={0.14}
+                      strokeWidth={2}
+                    />
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
-            </>
-          )}
-        </div>
-
-        <div className="card chart-card">
-          <div className="chart-header">
-            <strong>Income vs spending trend</strong>
-            <span className="sub">{preset === 'yearly' ? 'Monthly totals' : 'Daily totals'}</span>
+            )}
           </div>
-          {series.length === 0 ? (
-            <p className="empty">No trend data in this range.</p>
-          ) : (
-            <div className="chart-wrapper">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="period" tick={{ fontSize: 11, fill: 'var(--muted)' }} />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: 'var(--muted)' }}
-                    width={54}
-                    tickFormatter={(v) => (isMasked ? '₹••' : `₹${Math.round(v)}`)}
-                  />
-                  <Tooltip content={renderTooltip} />
-                  <Area
-                    type="monotone"
-                    dataKey="income"
-                    name="Income"
-                    stroke="#16a34a"
-                    fill="#16a34a"
-                    fillOpacity={0.14}
-                    strokeWidth={2}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="expense"
-                    name="Spent"
-                    stroke="#e11d48"
-                    fill="#e11d48"
-                    fillOpacity={0.14}
-                    strokeWidth={2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

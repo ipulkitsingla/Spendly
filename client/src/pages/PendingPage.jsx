@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { usePrivacy } from '../context/PrivacyContext.jsx';
 import { useQuickAdd } from '../context/QuickAddContext.jsx';
-import { formatDay, formatMoney } from '../utils/format.js';
+import { formatDay } from '../utils/format.js';
 import EditPendingModal from '../components/EditPendingModal.jsx';
 import HeaderActions from '../components/HeaderActions.jsx';
 
@@ -85,12 +85,12 @@ export default function PendingPage() {
 
   const totalPendingAmount = useMemo(
     () => pending.reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
-    [pending]
+    [pending],
   );
 
   const editingItem = useMemo(
     () => pending.find((p) => String(p._id) === String(editing)) || null,
-    [pending, editing]
+    [pending, editing],
   );
 
   const toggleExpand = (key) => {
@@ -129,7 +129,7 @@ export default function PendingPage() {
       return;
     }
     if (parsed > total + 1e-6) {
-      setRepayErr(`Cannot exceed ${formatMoney(total)}.`);
+      setRepayErr(`Cannot exceed ${formatPrivacyMoney(total)}.`);
       return;
     }
 
@@ -164,23 +164,15 @@ export default function PendingPage() {
     <div className="page-container">
       <header className="top-bar">
         <h1 className="page-title">Pending</h1>
-        <div className="top-bar-right">
-          <button
-            type="button"
-            className="btn btn-primary btn-xs"
-            onClick={() => openQuickAdd({ mode: 'pending', defaultCategory: 'Debt' })}
-          >
-            + Add debt
-          </button>
-          <HeaderActions />
-        </div>
+        <HeaderActions />
       </header>
 
       <section className="balance-card balance-card--compact">
         <span className="balance-card-label">Pending repayments</span>
         <div className="balance-card-amount">{formatPrivacyMoney(totalPendingAmount)}</div>
         <p className="balance-formula-line">
-          {personGroups.length} {personGroups.length === 1 ? 'person' : 'people'} · Not included in net worth
+          {personGroups.length} {personGroups.length === 1 ? 'person' : 'people'} · Not included in net
+          worth
         </p>
       </section>
 
@@ -189,7 +181,12 @@ export default function PendingPage() {
       <section className="pending-section">
         <div className="section-head-row">
           <h2>Owed to you</h2>
-          <span className="count-badge">{pending.length}</span>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => openQuickAdd({ mode: 'pending', defaultCategory: 'Debt' })}
+          >
+            + Add debt
+          </button>
         </div>
 
         {personGroups.length === 0 ? (
@@ -219,11 +216,13 @@ export default function PendingPage() {
                     <div className="person-debt-summary">
                       <span className="person-debt-title">
                         {group.personName} owes you{' '}
-                        <strong className="person-debt-total">{formatPrivacyMoney(group.totalAmount)}</strong>
+                        <strong className="person-debt-total">
+                          {formatPrivacyMoney(group.totalAmount)}
+                        </strong>
                       </span>
                       <span className="person-debt-meta">
-                        {group.entries.length} {group.entries.length === 1 ? 'entry' : 'entries'} · Latest{' '}
-                        {formatDay(group.latestDate)}
+                        {group.entries.length} {group.entries.length === 1 ? 'entry' : 'entries'} ·
+                        Latest {formatDay(group.latestDate)}
                       </span>
                     </div>
                     <span className={`expand-chevron ${isOpen ? 'open' : ''}`} aria-hidden="true">
@@ -302,7 +301,12 @@ export default function PendingPage() {
       {/* PERSON REPAYMENT MODAL (Full & Partial) */}
       {repayingGroup && (
         <div className="modal-backdrop" role="presentation" onClick={closeRepay}>
-          <div className="modal" role="dialog" aria-label="Record repayment" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-label="Record repayment"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <h2 style={{ margin: 0 }}>Record repayment</h2>
               <button type="button" className="btn-close" aria-label="Close" onClick={closeRepay}>
@@ -363,12 +367,13 @@ export default function PendingPage() {
                       setRepayAmount(e.target.value);
                       setRepayErr('');
                     }}
-                    placeholder={`Up to ${repayingGroup.totalAmount}`}
+                    placeholder={`Up to ${formatPrivacyMoney(repayingGroup.totalAmount)}`}
                     required
                   />
                   {partialParsed > 0 && partialParsed < repayingGroup.totalAmount && (
                     <p className="hint" style={{ marginTop: 6 }}>
-                      {formatPrivacyMoney(remainingAfterPartial)} will remain pending for {repayingGroup.personName}.
+                      {formatPrivacyMoney(remainingAfterPartial)} will remain pending for{' '}
+                      {repayingGroup.personName}.
                     </p>
                   )}
                 </div>
@@ -395,16 +400,21 @@ export default function PendingPage() {
               {repayErr && <p className="error-text">{repayErr}</p>}
 
               <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" disabled={repayBusy} onClick={closeRepay}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={repayBusy}
+                  onClick={closeRepay}
+                >
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={repayBusy}>
                   {repayBusy
                     ? 'Saving…'
                     : repayMode === 'full'
-                      ? `Record ${formatMoney(repayingGroup.totalAmount)} repayment`
+                      ? `Record ${formatPrivacyMoney(repayingGroup.totalAmount)} repayment`
                       : partialParsed > 0
-                        ? `Record ${formatMoney(partialParsed)} partial`
+                        ? `Record ${formatPrivacyMoney(partialParsed)} partial`
                         : 'Record partial repayment'}
                 </button>
               </div>

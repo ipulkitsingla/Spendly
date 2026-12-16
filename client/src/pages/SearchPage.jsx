@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { CalendarDays } from 'lucide-react';
+import { ExportButton, EmptyState, Skeleton } from '../components/ReviewTools.jsx';
+import { Search, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { formatActivityDayLabel, toLocalDateKey } from '../utils/dates.js';
 import EditTransactionModal from '../components/EditTransactionModal.jsx';
@@ -22,6 +26,10 @@ function groupTxsByLocalDate(txs) {
 }
 
 export default function SearchPage() {
+  const location = useLocation();
+  useEffect(() => {
+    if (location.state?.focusSearch) document.getElementById('search-q-input')?.focus();
+  }, [location]);
   const [q, setQ] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -55,27 +63,44 @@ export default function SearchPage() {
 
   const accountsById = useMemo(
     () => Object.fromEntries(accounts.map((a) => [String(a._id), a])),
-    [accounts]
+    [accounts],
   );
 
+  const lastSearch = useRef(0);
   const performSearch = useCallback(
     async (e) => {
       if (e) e.preventDefault();
+      const requestId = ++lastSearch.current;
       setErr('');
       setLoading(true);
       setHasSearched(true);
       try {
-        const txs = await api.searchTransactions({ q, start, end, min, max, accountId });
+        const txs = await api.searchTransactions({
+          q,
+          start: start && new Date(start + 'T00:00:00').toISOString(),
+          end: end && new Date(end + 'T23:59:59.999').toISOString(),
+          min,
+          max,
+          accountId,
+        });
+        if (requestId !== lastSearch.current) return;
         setResults(Array.isArray(txs) ? txs : []);
       } catch (ex) {
+        if (requestId !== lastSearch.current) return;
         setErr(ex.message);
         setResults([]);
       } finally {
-        setLoading(false);
+        if (requestId === lastSearch.current) setLoading(false);
       }
     },
-    [q, start, end, min, max, accountId]
+    [q, start, end, min, max, accountId],
   );
+
+  // Open with recent history. Subsequent searches run on submit.
+  const initialSearch = useRef(performSearch);
+  useEffect(() => {
+    initialSearch.current();
+  }, []);
 
   useEffect(() => {
     const h = () => {
@@ -97,7 +122,7 @@ export default function SearchPage() {
         setErr(e.message);
       }
     },
-    [performSearch]
+    [performSearch],
   );
 
   const editTxNormalized = editTx
@@ -117,7 +142,7 @@ export default function SearchPage() {
   return (
     <div className="page-container">
       <header className="top-bar">
-        <h1 className="page-title">Search</h1>
+        <h1 className="page-title">Transactions</h1>
         <HeaderActions />
       </header>
 
@@ -125,7 +150,7 @@ export default function SearchPage() {
         <form onSubmit={performSearch}>
           <div className="field">
             <label className="label" htmlFor="search-q-input">
-              Keyword
+              Search transactions
             </label>
             <input
               id="search-q-input"
@@ -134,7 +159,7 @@ export default function SearchPage() {
               placeholder="Search note or category…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              autoFocus
+              autoComplete="off"
             />
           </div>
 
@@ -143,28 +168,54 @@ export default function SearchPage() {
               <div className="two-col-fields">
                 <div className="field">
                   <label className="label">Start date</label>
-                  <input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} />
+                  <input
+                    type="date"
+                    className="input"
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                  />
                 </div>
                 <div className="field">
                   <label className="label">End date</label>
-                  <input type="date" className="input" value={end} onChange={(e) => setEnd(e.target.value)} />
+                  <input
+                    type="date"
+                    className="input"
+                    value={end}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
                 </div>
               </div>
 
               <div className="two-col-fields">
                 <div className="field">
                   <label className="label">Min amount (₹)</label>
-                  <input type="number" className="input" placeholder="0" value={min} onChange={(e) => setMin(e.target.value)} />
+                  <input
+                    type="number"
+                    className="input"
+                    placeholder="0"
+                    value={min}
+                    onChange={(e) => setMin(e.target.value)}
+                  />
                 </div>
                 <div className="field">
                   <label className="label">Max amount (₹)</label>
-                  <input type="number" className="input" placeholder="10000" value={max} onChange={(e) => setMax(e.target.value)} />
+                  <input
+                    type="number"
+                    className="input"
+                    placeholder="10000"
+                    value={max}
+                    onChange={(e) => setMax(e.target.value)}
+                  />
                 </div>
               </div>
 
               <div className="field">
                 <label className="label">Account</label>
-                <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                <select
+                  className="input"
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
                   <option value="">All accounts</option>
                   {accounts.map((a) => (
                     <option key={a._id} value={a._id}>
@@ -177,40 +228,67 @@ export default function SearchPage() {
           )}
 
           <div className="search-actions-row">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAdvanced((v) => !v)}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowAdvanced((v) => !v)}
+            >
+              <SlidersHorizontal size={16} />
               {showAdvanced ? 'Hide filters' : 'Filters'}
             </button>
             <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
+              <Search size={16} />
               {loading ? 'Searching…' : 'Search'}
             </button>
           </div>
         </form>
-        {err && <p className="error-text" style={{ marginTop: 10 }}>{err}</p>}
-      </div>
-
-      <div className="ledger-groups">
-        {results.length === 0 && !loading && (
-          <p className="empty">
-            {hasSearched ? 'No transactions matched your search.' : 'Enter a keyword or filter to search your history.'}
+        {err && (
+          <p className="error-text" style={{ marginTop: 10 }}>
+            {err}
           </p>
         )}
+      </div>
 
-        {txGroups.map((group) => (
-          <div key={group.dateKey} className="ledger-group">
-            <div className="ledger-group-title">{group.label}</div>
-            <ul className="ledger-group-list">
-              {group.items.map((tx) => (
-                <TransactionRow
-                  key={tx._id}
-                  tx={tx}
-                  accountsById={accountsById}
-                  onEdit={setEditTx}
-                  onDelete={deleteTx}
-                />
-              ))}
-            </ul>
-          </div>
-        ))}
+      <div className="results-toolbar">
+        <span>
+          {loading
+            ? 'Searching…'
+            : results.length === 100
+              ? 'Latest 100 matches'
+              : results.length + ' ' + (results.length === 1 ? 'result' : 'results')}
+        </span>
+        <Link to="/calendar" className="btn btn-ghost btn-sm">
+          <CalendarDays size={16} />
+          Calendar
+        </Link>
+        <ExportButton txs={loading ? [] : results} accounts={accountsById} scope="search" />
+      </div>
+      <div className="ledger-groups">
+        {loading && <Skeleton />}
+        {results.length === 0 && !loading && !err && (
+          <EmptyState>
+            {hasSearched
+              ? 'No transactions matched. Try a different keyword or a wider date range.'
+              : 'Search your transaction history.'}
+          </EmptyState>
+        )}
+        {!loading &&
+          txGroups.map((group) => (
+            <div key={group.dateKey} className="ledger-group">
+              <div className="ledger-group-title">{group.label}</div>
+              <ul className="ledger-group-list">
+                {group.items.map((tx) => (
+                  <TransactionRow
+                    key={tx._id}
+                    tx={tx}
+                    accountsById={accountsById}
+                    onEdit={setEditTx}
+                    onDelete={deleteTx}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
       </div>
 
       {editTxNormalized && (

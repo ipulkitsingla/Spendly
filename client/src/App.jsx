@@ -4,6 +4,7 @@ import { useAuth } from './context/AuthContext.jsx';
 import { PrivacyProvider } from './context/PrivacyContext.jsx';
 import { QuickAddProvider } from './context/QuickAddContext.jsx';
 import AppLayout from './components/AppLayout.jsx';
+import Brand from './components/Brand.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import CalculatorWidget from './components/CalculatorWidget.jsx';
 import { APP_VERSION } from './utils/appMeta.js';
@@ -11,6 +12,7 @@ import { APP_VERSION } from './utils/appMeta.js';
 const Login = lazy(() => import('./pages/Login.jsx'));
 const Register = lazy(() => import('./pages/Register.jsx'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const StatsPage = lazy(() => import('./pages/StatsPage.jsx'));
 const AccountsPage = lazy(() => import('./pages/AccountsPage.jsx'));
@@ -32,10 +34,20 @@ function Loading() {
 
 function AuthPageShell({ children }) {
   return (
-    <>
-      <ThemeToggle />
-      {children}
-    </>
+    <main className="welcome">
+      <section className="landscape">
+        <Brand />
+        <p>
+          Your money,
+          <br />
+          <em>in clear view.</em>
+        </p>
+      </section>
+      <section className="credentials">
+        <ThemeToggle />
+        {children}
+      </section>
+    </main>
   );
 }
 
@@ -56,15 +68,39 @@ export default function App() {
         <Routes>
           <Route
             path="/login"
-            element={!loading && user ? <Navigate to="/" replace /> : <AuthPageShell><Login /></AuthPageShell>}
+            element={
+              !loading && user ? (
+                <Navigate to="/" replace />
+              ) : (
+                <AuthPageShell>
+                  <Login />
+                </AuthPageShell>
+              )
+            }
           />
           <Route
             path="/register"
-            element={!loading && user ? <Navigate to="/" replace /> : <AuthPageShell><Register /></AuthPageShell>}
+            element={
+              !loading && user ? (
+                <Navigate to="/" replace />
+              ) : (
+                <AuthPageShell>
+                  <Register />
+                </AuthPageShell>
+              )
+            }
           />
           <Route
             path="/forgot-password"
-            element={!loading && user ? <Navigate to="/" replace /> : <AuthPageShell><ForgotPassword /></AuthPageShell>}
+            element={
+              !loading && user ? (
+                <Navigate to="/" replace />
+              ) : (
+                <AuthPageShell>
+                  <ForgotPassword />
+                </AuthPageShell>
+              )
+            }
           />
           <Route
             path="/"
@@ -79,6 +115,7 @@ export default function App() {
             }
           >
             <Route index element={<Dashboard />} />
+            <Route path="calendar" element={<CalendarPage />} />
             <Route path="stats" element={<StatsPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="search" element={<SearchPage />} />

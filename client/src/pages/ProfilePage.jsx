@@ -1,3 +1,4 @@
+import { ShieldCheck, CalendarDays, FileDown, Mail, LogOut } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usePrivacy } from '../context/PrivacyContext.jsx';
@@ -11,6 +12,7 @@ import HeaderActions from '../components/HeaderActions.jsx';
 export default function ProfilePage() {
   const { user, logout, updateEmailPreferences, updatePayday, updateBudget } = useAuth();
   const {
+    amountsHidden,
     blurAmounts,
     setBlurAmounts,
     faceLock,
@@ -120,7 +122,7 @@ export default function ProfilePage() {
         setEmailPrefSaving('');
       }
     },
-    [emailPrefs, updateEmailPreferences]
+    [emailPrefs, updateEmailPreferences],
   );
 
   const togglePrivacy = () => {
@@ -142,31 +144,40 @@ export default function ProfilePage() {
   return (
     <div className="page-container">
       <header className="top-bar">
-        <h1 className="page-title">Profile</h1>
+        <h1 className="page-title">Settings</h1>
         <HeaderActions />
       </header>
 
       <section className="card profile-summary-card">
-        <div className="profile-avatar-circle">
-          {(user?.name || '?').slice(0, 1).toUpperCase()}
-        </div>
+        <div className="profile-avatar-circle">{(user?.name || '?').slice(0, 1).toUpperCase()}</div>
         <div className="profile-identity">
           <h2>{user?.name}</h2>
           <p>{user?.email}</p>
         </div>
         <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={logout}>
-          Log out
+          <LogOut size={16} /> Log out
         </button>
       </section>
 
       <div className="profile-sections">
         <section className="card profile-card-block">
-          <h3>Appearance &amp; privacy</h3>
-          <div className="pref-list">
+          <h3>
+            <ShieldCheck size={19} />
+            Appearance &amp; privacy
+          </h3>
+          <div
+            className="pref-list"
+            onKeyDown={(e) => {
+              if (e.target.matches('[role=button]') && ['Enter', ' '].includes(e.key)) {
+                e.preventDefault();
+                e.target.click();
+              }
+            }}
+          >
             <div className="pref-row">
               <div className="pref-info">
                 <span className="pref-title">Theme</span>
-                <span className="pref-desc">Switch between light and dark surface</span>
+                <span className="pref-desc">Switch between light and dark mode</span>
               </div>
               <ThemeToggle inline />
             </div>
@@ -196,7 +207,10 @@ export default function ProfilePage() {
         </section>
 
         <section className="card profile-card-block">
-          <h3>Monthly statement (PDF)</h3>
+          <h3>
+            <FileDown size={19} />
+            Monthly statement (PDF)
+          </h3>
           <p className="card-desc">Download your transaction ledger as a PDF statement.</p>
           <div className="two-col-fields">
             <div className="field">
@@ -211,7 +225,11 @@ export default function ProfilePage() {
             </div>
             <div className="field">
               <label className="label">Scope</label>
-              <select className="input" value={exportAccountId} onChange={(e) => setExportAccountId(e.target.value)}>
+              <select
+                className="input"
+                value={exportAccountId}
+                onChange={(e) => setExportAccountId(e.target.value)}
+              >
                 <option value="">All accounts</option>
                 {accounts.map((a) => (
                   <option key={a._id} value={a._id}>
@@ -221,29 +239,43 @@ export default function ProfilePage() {
               </select>
             </div>
           </div>
-          <button type="button" className="btn btn-primary btn-block" disabled={pdfLoading} onClick={onDownloadPdf}>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={pdfLoading}
+            onClick={onDownloadPdf}
+          >
             {pdfLoading ? 'Building PDF…' : 'Download PDF statement'}
           </button>
           {pdfErr && <p className="error-text">{pdfErr}</p>}
         </section>
 
         <section className="card profile-card-block">
-          <h3>Budget &amp; payday</h3>
+          <h3>
+            <CalendarDays size={19} />
+            Budget &amp; payday
+          </h3>
           <div className="two-col-fields">
             <div className="field">
               <label className="label">Monthly expense budget (₹)</label>
               <input
                 type="number"
                 className="input"
-                value={budgetVal}
+                value={amountsHidden ? '' : budgetVal}
+                disabled={amountsHidden}
                 min="0"
                 step="500"
                 onChange={(e) => setBudgetVal(e.target.value)}
-                placeholder="e.g. 30000"
+                placeholder={amountsHidden ? 'Hidden' : 'e.g. 30000'}
               />
             </div>
             <div className="field field-align-end">
-              <button type="button" className="btn btn-primary btn-block" disabled={budgetSaving} onClick={onSaveBudget}>
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                disabled={budgetSaving || amountsHidden}
+                onClick={onSaveBudget}
+              >
                 {budgetSaving ? 'Saving…' : 'Save budget'}
               </button>
             </div>
@@ -253,7 +285,11 @@ export default function ProfilePage() {
           <div className="two-col-fields" style={{ marginTop: 12 }}>
             <div className="field">
               <label className="label">Monthly payday</label>
-              <select className="input" value={paydayDay} onChange={(e) => setPaydayDay(Number(e.target.value))}>
+              <select
+                className="input"
+                value={paydayDay}
+                onChange={(e) => setPaydayDay(Number(e.target.value))}
+              >
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                   <option key={d} value={d}>
                     Day {d}
@@ -262,7 +298,12 @@ export default function ProfilePage() {
               </select>
             </div>
             <div className="field field-align-end">
-              <button type="button" className="btn btn-ghost btn-block" disabled={paydaySaving} onClick={onSavePayday}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-block"
+                disabled={paydaySaving}
+                onClick={onSavePayday}
+              >
                 {paydaySaving ? 'Saving…' : 'Save payday'}
               </button>
             </div>
@@ -271,13 +312,32 @@ export default function ProfilePage() {
         </section>
 
         <section className="card profile-card-block">
-          <h3>Email notifications</h3>
+          <h3>
+            <Mail size={19} />
+            Email notifications
+          </h3>
           {emailPrefErr && <p className="error-text">{emailPrefErr}</p>}
-          <div className="pref-list">
+          <div
+            className="pref-list"
+            onKeyDown={(e) => {
+              if (e.target.matches('[role=button]') && ['Enter', ' '].includes(e.key)) {
+                e.preventDefault();
+                e.target.click();
+              }
+            }}
+          >
             {[
-              { key: 'monthlyStatement', title: 'Monthly statement', desc: 'Auto-email on the 1st of each month' },
+              {
+                key: 'monthlyStatement',
+                title: 'Monthly statement',
+                desc: 'Auto-email on the 1st of each month',
+              },
               { key: 'expenseReminder', title: 'Daily expense reminder', desc: 'Reminder at 9 PM' },
-              { key: 'pendingDebtReminder', title: 'Pending debt alerts', desc: 'Summary at 10 PM when items exist' },
+              {
+                key: 'pendingDebtReminder',
+                title: 'Pending debt alerts',
+                desc: 'Summary at 10 PM when items exist',
+              },
             ].map((pref) => (
               <div
                 key={pref.key}
